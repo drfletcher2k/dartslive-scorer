@@ -898,6 +898,7 @@ function showScreen(name) {
   const el = document.getElementById('screen-' + name);
   if (el) el.classList.add('active');
   notifyLed(name === 'setup' ? 'game_off' : 'game_on');
+  if (name === 'setup') postLive({ active: false });
 }
 
 // Tell the LED ring (via Home Assistant) about a game-state change.
@@ -909,6 +910,27 @@ function notifyLed(event) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ event }),
   }).catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
+// Live overlay feed — mirror the visible game state to the server so the OBS
+// overlay (and any spectator) can follow along. Fire-and-forget; no-op when
+// there's no server backing this page.
+// ---------------------------------------------------------------------------
+function postLive(payload) {
+  if (!USE_API) return;
+  fetch('/api/live', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
+function pushLive() {
+  if (!app.game) return postLive({ active: false });
+  const g = app.game.toJSON();
+  // Drop snapshots — the undo stack is large and the overlay never needs it
+  postLive({ active: true, type: g.type, options: g.options, state: g.state });
 }
 
 // ---------------------------------------------------------------------------
@@ -1139,6 +1161,7 @@ function renderGame01() {
   document.getElementById('btn-undo-01').disabled = !app.game.canUndo;
   document.getElementById('btn-skip-01').disabled =
     app.game.state.currentTurn.dartCount === 0 || app.game.state.phase === 'won';
+  pushLive();
 }
 
 function updatePlayerCards01() {
@@ -1350,6 +1373,7 @@ function renderCricket() {
   document.getElementById('btn-undo-ckt').disabled = !app.game.canUndo;
   document.getElementById('btn-skip-ckt').disabled =
     app.game.state.currentTurn.dartCount === 0 || app.game.state.phase === 'won';
+  pushLive();
 }
 
 function updateCricketGrid() {

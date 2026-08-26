@@ -2,14 +2,17 @@
 
 > **CRITICAL INSTRUCTION FOR ALL AI AGENTS**: Read this file completely before inspecting or modifying code in this directory. Before completing your session, you MUST run existing tests and record your changes in the Session Log at the bottom.
 
+**Location**: `C:\ai\dartslive-scorer` — machine-owned, belongs to `DESKTOP-1O08HKV` (KITCHEN PC) only. See `.machine`; a pre-push hook blocks pushes from any other machine.
+
 ## 1. Project Identity & Purpose
 - **Core Stack**: Node.js, Express 4.18.2 (backend), vanilla HTML/CSS/JS + Web Bluetooth API (frontend)
 - **Primary Objective**: Web-based darts scoring app for a DARTSLIVE Home dlb0003 dartboard, connecting via Web Bluetooth. Includes a small Express server for a shared, disk-persisted leaderboard across devices on the LAN, plus optional Home Assistant/WLED LED-ring integration tied to game state.
-- **Entry Points**: `server.js` (`npm start` — Express app + static file serving), `ble-scanner.html` (standalone Phase 1 BLE discovery tool), `index.html` / `darts-scorer.html` (main scoring app)
+- **Entry Points**: `server.js` (`npm start` — Express app + static file serving), `blescanner.html` (standalone Phase 1 BLE discovery tool), `index.html` (main scoring app)
 
 ## 2. Architecture & Dependencies
 - **Internal Modules**:
-  - `server.js` — Express server, `/api/*` routes, serves leaderboard history and triggers HA scripts
+  - `server.js` — Express server, `/api/*` routes, serves leaderboard history and triggers HA scripts. Also relays live game state (`/api/live`, SSE at `/api/live/stream`, memory only) and serves `overlay.html` over plain HTTP on 3181, because OBS's embedded browser can't accept the self-signed cert on 3180
+  - `overlay.html` — full-height column scoreboard for OBS (sized for ~1/4 of a 1920-wide screen, beside a camera feed); subscribes to the live SSE feed. Self-contained (no `style.css` dependency) but deliberately duplicates that file's palette, fonts and dart-box/cricket-chip styling, so **dart styling changes in `style.css` need mirroring here**
   - `scorer.js` — client-side game logic (01 and Cricket)
   - `ble.js` — Web Bluetooth driver + dart segment byte decoder (Nordic UART service `6e400001-...`, char `6e40fff6-...`)
   - `add-game.js` / `remove-player.js` — utility scripts
@@ -30,6 +33,9 @@ npm start
 
 # Execute test suite
 # No automated test suite exists in this project.
+
+# Alternate: run via Docker (builds image, mounts data/ and certs/)
+docker compose up
 ```
 
 ## 4. Current State & Known Technical Debt
@@ -40,6 +46,7 @@ npm start
  * **Key Constraints**:
    * The production Windows Service is hosted by **`C:\ClaudeCentral\tools\nssm\nssm.exe`**, a path *outside this repo*. Service config: `AppDirectory=C:\ai\dartslive-scorer`, `Application=C:\Program Files\nodejs\node.exe`, `AppParameters=server.js`. If `C:\ClaudeCentral` is ever cleaned up, that `tools\nssm` subfolder must be preserved (or the service migrated to a new NSSM install) or the service loses its host process.
    * `.env` holds a Home Assistant long-lived access token — never commit it; it's already gitignored.
+ * **Do Not Touch**: `certs/` (TLS material, gitignored), `.env` (HA token, gitignored), `data/history.json` (live leaderboard state), `C:\ClaudeCentral\tools\nssm\` (external — hosts the live Windows service, outside this repo).
 
 ## 6. Security & Runtime Audit (2026-08-02)
 - **Credential sweep (working tree)**: no credential-name literal hits found. `certs/cert.pem` and `certs/key.pem` (TLS material) confirmed gitignored — tracked: no, pushed: no, in-history-only: no.
@@ -51,4 +58,7 @@ npm start
 ## 7. Session Log (Mandatory Agent Updates)
 *Format: [YYYY-MM-DD] [Agent Name/Model] - Summary of changes made*
  * [2026-08-02] [Setup-Agent] - Migrated legacy benchmark/context docs to consolidated AGENTS.md format.
+ * [2026-08-20] [Claude Opus 5] - Added a live-state relay so the scoreboard can be mirrored off the BLE-connected device: `pushLive()` in `index.html` posts the current game (minus the undo snapshots) to `POST /api/live` at the end of `renderGame01()`/`renderCricket()`, and `showScreen('setup')` pushes `{active:false}`; `server.js` fans it out over SSE and now serves `overlay.html` on HTTP 3181. Verified by running a copy on ports 4180/4181 and driving x01, cutthroat cricket, won and idle states through the stream into a live browser. No test suite to run (still none).
+ * [2026-08-20] [Claude Opus 5] - Reworked `overlay.html` from a lower-third into a full-height column that sits beside the camera rather than over it: thrown darts now use the real board's `.dart-box` / `.cricket-dart-chip` styling copied from `style.css` (TRIPLE/20/60 boxes, diamond dart chips, next-slot pulse, landing animation), the finished turn is held on screen labelled LAST TURN until the next dart lands, and a NOW THROWING banner pinned to the bottom flashes on turn change (gold WINNER banner on checkout). Verified at 480x1080 with 3-player x01 and 4-player Cricket. Also set `SaveProjectors=true` in `%APPDATA%\obs-studio\user.ini` (backup `user.ini.bak-preclaude`) so OBS restores the fullscreen projector on launch — there is no projector CLI flag, verified against the installed `obs64.exe`.
+ * [2026-08-26] [Codex GPT-5] - Added a dedicated dartboard overlay relay: `server.js` now serves `dartboard-overlay.html` at `/overlay` on loopback-only HTTP `127.0.0.1:3181`, exposes `/overlay/ws` plus `/api/overlay/event|state`, and logs throw-to-WebSocket relay deltas. `index.html` now posts canonical throw events before scoring logic, keeps the overlay state through the remove-darts lockout, and emits clear/state syncs on turn/setup transitions. Verified on an isolated side-port copy (`4180/4181`) because this non-elevated shell could not restart the live `dartslive-scorer` Windows service; confirmed `state` on connect, canonical `throw`/`clear` messages, and a 22 ms relay delta via local Node client. No automated test suite exists.
  * [2026-08-02] [Audit-Agent] - Ran security/runtime audit: confirmed `.env`/certs never committed (working tree + full git history), correlated the NSSM-hosted `dartslive-scorer` service with the process on ports 3180/3181, reviewed gitignored dirs. No issues found; see Section 6.

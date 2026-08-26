@@ -3,6 +3,7 @@
 const express    = require('express');
 const https      = require('https');
 const http       = require('http');
+const crypto     = require('crypto');
 const fs         = require('fs');
 const path       = require('path');
 const os         = require('os');
@@ -25,6 +26,7 @@ const DATA_FILE  = path.join(DATA_DIR, 'history.json');
 const CERT_DIR   = path.join(__dirname, 'certs');
 const CERT_FILE  = path.join(CERT_DIR, 'cert.pem');
 const KEY_FILE   = path.join(CERT_DIR, 'key.pem');
+const DARTBOARD_OVERLAY_FILE = path.join(__dirname, 'dartboard-overlay.html');
 
 // ---------------------------------------------------------------------------
 // Home Assistant LED ring integration (optional — no-ops if unconfigured)
@@ -87,6 +89,122 @@ app.post('/api/led', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Live overlay feed — the scoring client mirrors its current game state here
+// and OBS (or any spectator) subscribes over SSE. Memory only, never persisted.
+// ---------------------------------------------------------------------------
+let liveState = { active: false };
+const liveClients = new Set();
+
+let overlayState = { darts: [] };
+const overlayClients = new Set();
+
+function normaliseOverlayRing(value) {
+  const ring = String(value || '').trim().toUpperCase();
+  if (['T', 'TRIPLE', 'TREBLE'].includes(ring)) return 'T';
+  if (['D', 'DOUBLE'].includes(ring)) return 'D';
+  if (['BULL', 'SB', 'OUTERBULL', '25'].includes(ring)) return 'BULL';
+  if (['DBULL', 'DB', 'D25', '50'].includes(ring)) return 'DBULL';
+  if (['MISS', 'M', 'OUT', '0'].includes(ring)) return 'MISS';
+  if (['SI', 'IS', 'INNER', 'SINGLE_INNER'].includes(ring)) return 'SI';
+  return 'S';
+}
+
+function normaliseOverlayDart(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const segment = Number.parseInt(raw.segment, 10);
+  const ring = normaliseOverlayRing(raw.ring);
+  if (ring === 'BULL' || ring === 'DBULL') return { segment: 25, ring };
+  if (ring === 'MISS') return { segment: Number.isFinite(segment) ? segment : 0, ring };
+  if (!Number.isFinite(segment) || segment < 1 || segment > 20) return null;
+  return { segment, ring };
+}
+
+function overlayWsFrame(payload) {
+  const body = Buffer.from(payload);
+  const length = body.length;
+  if (length >= 126) throw new Error('overlay frame too large');
+  return Buffer.concat([Buffer.from([0x81, length]), body]);
+}
+
+function overlayBroadcast(message, options = {}) {
+  const payload = JSON.stringify(message);
+  const frame = overlayWsFrame(payload);
+  for (const socket of overlayClients) {
+    if (!socket.destroyed && socket.writable) socket.write(frame);
+  }
+  if (message.type === 'throw' && Number.isFinite(options.sourceTs)) {
+    const delta = Date.now() - options.sourceTs;
+    console.log(`[overlay] ${message.ring}${message.segment} relay delta=${delta}ms`);
+  } else if (message.type === 'clear') {
+    console.log('[overlay] clear');
+  }
+}
+
+function overlaySetState(darts) {
+  overlayState = { darts: darts.slice(0, 3) };
+}
+
+function mountOverlay(target) {
+  target.post('/api/overlay/event', (req, res) => {
+    const type = String(req.body?.type || '').trim().toLowerCase();
+    if (type === 'clear') {
+      overlaySetState([]);
+      overlayBroadcast({ type: 'clear' });
+      return res.json({ ok: true });
+    }
+    if (type !== 'throw') return res.status(400).json({ error: 'unknown overlay event' });
+
+    const dart = normaliseOverlayDart(req.body);
+    if (!dart) return res.status(400).json({ error: 'invalid dart event' });
+
+    const message = { type: 'throw', ...dart };
+    overlayState = { darts: [...overlayState.darts, dart].slice(-3) };
+    overlayBroadcast(message, { sourceTs: Number(req.body?.sourceTs) });
+    return res.json({ ok: true });
+  });
+
+  target.post('/api/overlay/state', (req, res) => {
+    const darts = Array.isArray(req.body?.darts)
+      ? req.body.darts.map(normaliseOverlayDart).filter(Boolean).slice(0, 3)
+      : [];
+    overlaySetState(darts);
+    overlayBroadcast({ type: 'state', darts: overlayState.darts });
+    res.json({ ok: true });
+  });
+
+  target.get('/api/overlay/state', (req, res) => {
+    res.json({ type: 'state', darts: overlayState.darts });
+  });
+}
+
+function mountLive(target) {
+  target.post('/api/live', (req, res) => {
+    liveState = req.body;
+    res.json({ ok: true });
+    const frame = `data: ${JSON.stringify(liveState)}\n\n`;
+    for (const client of liveClients) client.write(frame);
+  });
+
+  target.get('/api/live', (req, res) => res.json(liveState));
+
+  target.get('/api/live/stream', (req, res) => {
+    res.writeHead(200, {
+      'Content-Type':  'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection':    'keep-alive',
+    });
+    res.write(`data: ${JSON.stringify(liveState)}\n\n`);
+    liveClients.add(res);
+    // Keep proxies and OBS's CEF from dropping an idle connection
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => { clearInterval(ping); liveClients.delete(res); });
+  });
+}
+
+mountLive(app);
+mountOverlay(app);
+
+// ---------------------------------------------------------------------------
 // Self-signed certificate — generated once, stored in certs/
 // Includes the machine's LAN IP in the SAN so Chrome accepts it.
 // ---------------------------------------------------------------------------
@@ -123,16 +241,58 @@ const httpsOptions = {
   cert: fs.readFileSync(CERT_FILE),
 };
 
-// HTTP on 3181 → redirect to HTTPS 3180 (handles stale bookmarks)
-http.createServer((req, res) => {
+// HTTP on 3181 serves the OBS overlay and its live feed — OBS's embedded
+// browser can't get past the self-signed cert on 3180, and the overlay needs no
+// Web Bluetooth, so it doesn't need a secure context. Everything else on 3181
+// still redirects to HTTPS (handles stale bookmarks).
+const httpApp = express();
+httpApp.use(express.json());
+mountLive(httpApp);
+mountOverlay(httpApp);
+httpApp.get(['/overlay', '/overlay.html', '/dartboard-overlay.html'], (req, res) => {
+  res.sendFile(DARTBOARD_OVERLAY_FILE);
+});
+httpApp.use((req, res) => {
   const host = (req.headers.host || '').replace(/:.*/, '');
   res.writeHead(301, { Location: `https://${host}:${PORT}${req.url}` });
   res.end();
-}).listen(3181, '0.0.0.0');
+});
+const httpServer = http.createServer(httpApp);
+httpServer.on('upgrade', (req, socket) => {
+  if (req.url !== '/overlay/ws') {
+    socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  const key = req.headers['sec-websocket-key'];
+  if (!key) {
+    socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  const accept = crypto
+    .createHash('sha1')
+    .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`, 'binary')
+    .digest('base64');
+  socket.write(
+    'HTTP/1.1 101 Switching Protocols\r\n'
+    + 'Upgrade: websocket\r\n'
+    + 'Connection: Upgrade\r\n'
+    + `Sec-WebSocket-Accept: ${accept}\r\n`
+    + '\r\n'
+  );
+  overlayClients.add(socket);
+  socket.write(overlayWsFrame(JSON.stringify({ type: 'state', darts: overlayState.darts })));
+  socket.on('close', () => overlayClients.delete(socket));
+  socket.on('end', () => overlayClients.delete(socket));
+  socket.on('error', () => overlayClients.delete(socket));
+});
+httpServer.listen(3181, '127.0.0.1');
 
 https.createServer(httpsOptions, app).listen(PORT, '0.0.0.0', () => {
   console.log(`Dartslive scorer running at https://localhost:${PORT}`);
   console.log(`Network access:             https://${lanIP}:${PORT}`);
   console.log(`\nFirst visit: click Advanced → Proceed to accept the self-signed certificate.`);
+  console.log(`OBS overlay:                http://127.0.0.1:3181/overlay?ws=ws://127.0.0.1:3181/overlay/ws`);
   console.log(`Old http:// bookmarks on port 3181 will redirect automatically.\n`);
 });

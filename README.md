@@ -134,6 +134,7 @@ dartslive-scorer/
 ├── darts-scorer.html  Phase 3 — main scoring app
 ├── scorer.js          Phase 3 — game logic (01 + Cricket)
 ├── ble.js             Phase 2/3 — BLE driver + segment decoder
+├── overlay.html       Broadcast scoreboard overlay for OBS (live SSE feed)
 ├── style.css          Shared styles
 └── README.md
 ```
@@ -168,6 +169,47 @@ pm2 start server.js --name dartslive
 pm2 save
 pm2 startup   # follow the printed command to enable on boot
 ```
+
+---
+
+## OBS overlay (live scoreboard on another PC)
+
+The scoring device holds the live game in its own browser, so a second browser
+opening the app shows an *empty* game rather than a mirror. `overlay.html` solves
+that: the scoring client mirrors its visible state to the server after every
+throw, and the overlay streams it back over SSE.
+
+In OBS, add a **Browser Source**:
+
+| Setting | Value |
+|---|---|
+| URL | `http://192.168.1.199:3181/overlay.html` |
+| Width / Height | `480` / `1080` |
+| Shutdown source when not visible | **off** |
+| Refresh browser when scene becomes active | off |
+
+The overlay is a full-height **column** meant to sit beside the camera rather than
+over it. It's tuned for roughly a quarter of a 1920-wide screen; set the source to
+whatever column you've actually given it and the layout scales to fit (type size
+follows the shorter of height/56 and width/26, so the narrow axis drives it).
+
+Use **http on port 3181**, not https on 3180 — OBS's embedded browser can't
+click through the self-signed certificate. The overlay never touches Web
+Bluetooth, so it doesn't need a secure context.
+
+It reuses the palette, fonts and dart styling from `style.css`, so thrown darts
+appear exactly as they do on the tablet — `TRIPLE` / `20` / `60` boxes for x01 and
+the diamond dart chips for Cricket, including the pulsing next-dart slot. The turn
+that just finished stays on screen (dimmed, labelled `LAST TURN`) until the next
+dart lands, since the board itself clears the boxes the instant a turn ends.
+
+A **NOW THROWING** banner sits at the bottom and flashes when the turn changes;
+it becomes a gold **WINNER** banner when someone checks out. The overlay renders
+nothing at all between games, and the same URL works in any phone browser as a
+spectator view.
+
+The live state is memory-only — restart the server and the overlay goes blank
+until the next dart lands.
 
 ---
 
