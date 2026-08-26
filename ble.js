@@ -71,7 +71,15 @@ class DartsLiveBLE extends EventTarget {
   // Parse a raw notification payload.
   // Returns a segment object, or null if this is not a dart-hit frame.
   static parseDart(bytes) {
-    if (bytes.length !== 5 || bytes[0] !== 0xA2 || bytes[1] !== 0x03) return null;
+    // HARDWARE FACT - DO NOT "TIDY" THIS. The dlb0003 sends 0xA1 as the frame
+    // header. An earlier version of this file expected 0xA2 only; every throw was
+    // silently dropped and live scoring was dead. Captured from the real board:
+    //   A1 03 10 00 00 -> 0x10 = 16 -> S16 (16 pts)
+    //   A1 03 47 00 00 -> 0x47 = 71 -> T11 (33 pts)
+    // 0xA2 is kept only as a tolerated alternate; 0xA1 is what the board actually
+    // sends. If you change this line, live scoring stops working. See AGENTS.md S0.
+    const header = bytes[0];
+    if (bytes.length !== 5 || (header !== 0xA1 && header !== 0xA2) || bytes[1] !== 0x03) return null;
     return DartsLiveBLE.decodeSegmentByte(bytes[2]);
   }
 

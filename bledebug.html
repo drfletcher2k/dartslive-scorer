@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLE Frame Capture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background:#07090f; color:#e8f0fe; font:16px/1.5 system-ui,sans-serif; padding:18px; }
+  h1 { font-size:20px; margin-bottom:4px; }
+  p.sub { color:#4e6a8a; margin-bottom:16px; }
+  button { font:600 18px system-ui,sans-serif; padding:14px 22px; margin:0 8px 10px 0;
+           background:#17213e; color:#e8f0fe; border:2px solid #2a4060; border-radius:8px; }
+  button:active { background:#00b4e0; }
+  #status { margin:12px 0; padding:10px 12px; border-radius:8px; background:#0d1221; border:1px solid #1d2d45; }
+  #log { margin-top:14px; font:13px/1.45 ui-monospace,Consolas,monospace; white-space:pre-wrap;
+         background:#0d1221; border:1px solid #1d2d45; border-radius:8px; padding:12px;
+         max-height:60vh; overflow:auto; }
+  .hit { color:#00d97e; } .err { color:#ff2055; } .dim { color:#4e6a8a; }
+</style>
+</head>
+<body>
+<h1>BLE Frame Capture</h1>
+<p class="sub">Connect, then throw darts. Every raw frame is shown here and posted to the
+server so it can be read from another machine — nothing needs copying.</p>
+
+<button id="connect">Connect (DARTSLIVE filters)</button>
+<button id="connectAny">Show all devices</button>
+<button id="clear">Clear</button>
+
+<div id="status">Idle.</div>
+<div id="log"></div>
+
+<script>
+'use strict';
+const UART_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const KNOWN_CHAR   = '6e40fff6-b5a3-f393-e0a9-e50e24dcca9e';
+
+const frames = [];
+let deviceName = null;
+
+const $log = document.getElementById('log');
+const $status = document.getElementById('status');
+
+function status(msg, cls) { $status.innerHTML = cls ? `<span class="${cls}">${msg}</span>` : msg; }
+function line(msg, cls) {
+  const t = new Date().toTimeString().slice(0, 8);
+  $log.innerHTML += `<div class="${cls || ''}">${t}  ${msg}</div>`;
+  $log.scrollTop = $log.scrollHeight;
+}
+const hex = bytes => Array.from(bytes).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+
+// Ship everything to the server; /api/live stores any JSON and serves it back,
+// so the frames are readable from another machine with no copy/paste.
+function publish() {
+  fetch('/api/live', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ active: false, bleDebug: { device: deviceName, count: frames.length, frames: frames.slice(-40) } }),
+  }).catch(() => {});
+}
+
+function onFrame(charUuid, dv) {
+  const bytes = new Uint8Array(dv.buffer);
+  const rec = { char: charUuid, len: bytes.length, hex: hex(bytes), at: new Date().toISOString() };
+  frames.push(rec);
+  // What the current parser in ble.js demands, so the mismatch is obvious
+  const parserOk = bytes.length === 5 && bytes[0] === 0xA2 && bytes[1] === 0x03;
+  line(`len=${bytes.length}  ${rec.hex}   ${parserOk ? 'parser: ACCEPTS' : 'parser: REJECTS'}`,
+       parserOk ? 'hit' : 'err');
+  publish();
+}
+
+async function subscribeAll(server) {
+  let count = 0;
+  const services = await server.getPrimaryServices();
+  for (const svc of services) {
+    let chars = [];
+    try { chars = await svc.getCharacteristics(); } catch { continue; }
+    for (const ch of chars) {
+      if (!ch.properties.notify && !ch.properties.indicate) continue;
+      try {
+        ch.addEventListener('characteristicvaluechanged', e => onFrame(ch.uuid, e.target.value));
+        await ch.startNotifications();
+        count++;
+        line(`subscribed  ${svc.uuid}  /  ${ch.uuid}${ch.uuid === KNOWN_CHAR ? '   <- the one ble.js uses' : ''}`, 'dim');
+      } catch (err) {
+        line(`could not subscribe ${ch.uuid}: ${err.message}`, 'err');
+      }
+    }
+  }
+  return count;
+}
+
+async function go(acceptAll) {
+  try {
+    status('Opening device picker…');
+    const device = await navigator.bluetooth.requestDevice(
+      acceptAll
+        ? { acceptAllDevices: true, optionalServices: [UART_SERVICE] }
+        : { filters: [{ namePrefix: 'DARTSLIVE' }, { namePrefix: 'DL-HOME' }, { namePrefix: 'DL' },
+                      { namePrefix: 'PHOENIX' }, { namePrefix: 'Phoenix' }],
+            optionalServices: [UART_SERVICE] }
+    );
+    deviceName = device.name || '(unnamed)';
+    line(`device: ${deviceName}  id=${device.id}`, 'dim');
+    device.addEventListener('gattserverdisconnected', () => status('Disconnected.', 'err'));
+
+    status('Connecting…');
+    const server = await device.gatt.connect();
+    const n = await subscribeAll(server);
+    status(`Connected to ${deviceName}. Listening on ${n} characteristic(s) — throw a dart.`, 'hit');
+    publish();
+  } catch (err) {
+    status('Failed: ' + err.message, 'err');
+    line('ERROR ' + err.message, 'err');
+  }
+}
+
+document.getElementById('connect').onclick    = () => go(false);
+document.getElementById('connectAny').onclick = () => go(true);
+document.getElementById('clear').onclick      = () => { frames.length = 0; $log.innerHTML = ''; publish(); };
+</script>
+</body>
+</html>
