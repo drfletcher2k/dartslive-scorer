@@ -97,3 +97,15 @@ docker compose up
    `Downloads\overlay.html` deliberately NOT deleted yet; it is the fallback until Browser 2 is
    confirmed. OBS must be closed when editing the scene JSON or it rewrites the file on exit -
    check the newest `%APPDATA%\obs-studio\logs\` file ends with `Number of memory leaks:`.
+ * [2026-08-26] [Claude Opus 5] - FIX after a bad restart: once the service was restarted onto the
+   current `server.js`, BOTH OBS browser sources rendered the dartboard. Cause: the dartboard work
+   had folded the column scoreboard's long-standing URL into its own route list -
+   `httpApp.get(['/overlay', '/overlay.html', '/dartboard-overlay.html'])` all sent
+   `dartboard-overlay.html` - so `overlay.html` had NO url on 3181. Split into
+   `/overlay.html` -> column scoreboard and `/overlay` + `/dartboard-overlay.html` -> dartboard;
+   boot log prints both. **Requires a service restart to take effect.** Verified by running the real
+   `server.js` on a spare port and checking each route's `<title>`.
+   Two things worth knowing next time: `server.js` has MIXED line endings (original lines CRLF,
+   agent-added lines LF), so whole-file text rewrites corrupt the diff - splice by line index. And
+   `server.js` auto-generates a self-signed cert when `certs/` is missing, so it runs fine from a
+   scratch copy for testing.
