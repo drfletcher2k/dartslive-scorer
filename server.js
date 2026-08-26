@@ -27,6 +27,7 @@ const CERT_DIR   = path.join(__dirname, 'certs');
 const CERT_FILE  = path.join(CERT_DIR, 'cert.pem');
 const KEY_FILE   = path.join(CERT_DIR, 'key.pem');
 const DARTBOARD_OVERLAY_FILE = path.join(__dirname, 'dartboard-overlay.html');
+const COLUMN_OVERLAY_FILE    = path.join(__dirname, 'overlay.html');
 
 // ---------------------------------------------------------------------------
 // Home Assistant LED ring integration (optional — no-ops if unconfigured)
@@ -249,7 +250,13 @@ const httpApp = express();
 httpApp.use(express.json());
 mountLive(httpApp);
 mountOverlay(httpApp);
-httpApp.get(['/overlay', '/overlay.html', '/dartboard-overlay.html'], (req, res) => {
+// Two different overlays, two different URLs. '/overlay.html' is the column
+// scoreboard's long-standing URL and an OBS browser source points at it, so it
+// must NOT be folded in with the dartboard routes.
+httpApp.get('/overlay.html', (req, res) => {
+  res.sendFile(COLUMN_OVERLAY_FILE);
+});
+httpApp.get(['/overlay', '/dartboard-overlay.html'], (req, res) => {
   res.sendFile(DARTBOARD_OVERLAY_FILE);
 });
 httpApp.use((req, res) => {
@@ -293,6 +300,7 @@ https.createServer(httpsOptions, app).listen(PORT, '0.0.0.0', () => {
   console.log(`Dartslive scorer running at https://localhost:${PORT}`);
   console.log(`Network access:             https://${lanIP}:${PORT}`);
   console.log(`\nFirst visit: click Advanced → Proceed to accept the self-signed certificate.`);
-  console.log(`OBS overlay:                http://127.0.0.1:3181/overlay?ws=ws://127.0.0.1:3181/overlay/ws`);
+  console.log(`OBS scoreboard overlay:     http://127.0.0.1:3181/overlay.html`);
+  console.log(`OBS dartboard overlay:      http://127.0.0.1:3181/overlay?ws=ws://127.0.0.1:3181/overlay/ws`);
   console.log(`Old http:// bookmarks on port 3181 will redirect automatically.\n`);
 });
