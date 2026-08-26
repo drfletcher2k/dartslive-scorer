@@ -470,6 +470,7 @@ function startBoardLockout(summaryData) {
 
 function endBoardLockout() {
   clearLockout();
+  pushOverlayClear();
 }
 
 function clearLockout() {
@@ -899,6 +900,7 @@ function showScreen(name) {
   if (el) el.classList.add('active');
   notifyLed(name === 'setup' ? 'game_off' : 'game_on');
   if (name === 'setup') postLive({ active: false });
+  if (name === 'setup') pushOverlayClear();
 }
 
 // Tell the LED ring (via Home Assistant) about a game-state change.
@@ -931,6 +933,41 @@ function pushLive() {
   const g = app.game.toJSON();
   // Drop snapshots — the undo stack is large and the overlay never needs it
   postLive({ active: true, type: g.type, options: g.options, state: g.state });
+}
+
+// ---------------------------------------------------------------------------
+// Dartboard overlay feed — drives the board visual in OBS ("Browser 2") via
+// POST /api/overlay/event -> WebSocket /overlay/ws. Deliberately fire-and-
+// forget and fully wrapped: this must NEVER be able to interrupt scoring.
+// See AGENTS.md Section 0.
+// ---------------------------------------------------------------------------
+const OVERLAY_RING_BY_ZONE = {
+  single: 'S', double: 'D', triple: 'T', bull: 'BULL', dbull: 'DBULL', miss: 'MISS',
+};
+
+function postOverlay(body) {
+  if (!USE_API) return;
+  try {
+    fetch('/api/overlay/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  } catch (err) { /* never let the overlay break scoring */ }
+}
+
+function pushOverlayThrow(segment) {
+  try {
+    if (!segment) return;
+    const ring = OVERLAY_RING_BY_ZONE[segment.zone] || 'S';
+    const num  = (ring === 'BULL' || ring === 'DBULL') ? 25
+               : (ring === 'MISS' ? 0 : segment.number);
+    postOverlay({ type: 'throw', ring, segment: num, sourceTs: Date.now() });
+  } catch (err) { /* ignore */ }
+}
+
+function pushOverlayClear() {
+  postOverlay({ type: 'clear' });
 }
 
 // ---------------------------------------------------------------------------
@@ -1539,6 +1576,11 @@ function handleDart(segment, bypassGuards = false) {
     if (app._boardLocked) return;
     app._lastDartTime = now;
   }
+
+  // Mirror the throw to the dartboard overlay (OBS "Browser 2"). Placed after
+  // the guards so debounced/locked-out events are not drawn, and before the
+  // scoring branch so the visual lands immediately. Cannot throw, cannot block.
+  pushOverlayThrow(segment);
 
   if (app.game instanceof Game01) {
     const prevPlayerIdx = app.game.state.currentPlayerIndex;
