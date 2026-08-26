@@ -80,8 +80,8 @@ docker compose up
    worst-case DOUBLE BULL: one line, no clipping, no overflow, no console errors. Note that
    measuring `getBoundingClientRect()` on a chip lies while `.dart-landed` is on it - the
    `dart-pop` keyframe holds `scale(0.35)` when the page is not compositing; use `offsetWidth`.
-   Pre-change copy kept at `overlay.html.bak-preclaude` (the file is untracked in git, so that
-   backup is the only rollback path). Still no automated test suite.
+   The pre-change state of `overlay.html` is commit `7c8dab5`, which finally put both overlays
+   under version control (they had never been committed). Still no automated test suite.
  * [2026-08-26] [Claude Opus 5] - Config, not code: repointed both OBS browser sources in
    `%APPDATA%\obs-studio\basic\scenes\Untitled.json` to loopback (backup
    `Untitled.json.bak-preclaude`). "Browser" 480x1080 `http://192.168.1.199:3181/overlay.html` ->
