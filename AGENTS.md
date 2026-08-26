@@ -1,5 +1,60 @@
 # AGENTS.md: dartslive-scorer
 
+## 0. STOP - READ BEFORE YOU CHANGE ANYTHING
+
+**This project is live equipment in a house, not a sandbox. Two agent sessions in a row
+broke it while doing unrelated cosmetic work. Do not repeat this.**
+
+### 0.1 Live scoring is FROZEN
+
+`ble.js` and `scorer.js` are the dart path. **Do not edit, reformat, "tidy", or revert
+them.** A `pre-commit` hook refuses any commit touching them. If a change is genuinely
+required AND you have tested it on the real board:
+`ALLOW_SCORING_EDIT=1 git commit ...`
+
+**HARDCODED HARDWARE FACT - the dlb0003 sends frame header `0xA1`, not `0xA2`:**
+
+```
+A1 03 10 00 00   ->  byte[2] 0x10 = 16  ->  S16 (16 pts)
+A1 03 47 00 00   ->  byte[2] 0x47 = 71  ->  T11 (33 pts)
+```
+
+`parseDart()` must accept `0xA1`. It previously required `0xA2` only, so **every throw
+was silently dropped** - the app still rendered, still pushed live state, still looked
+completely healthy, and scored nothing. Do not "simplify" that check back.
+
+Run `npm test` after ANY change. It replays real captured frames.
+
+### 0.2 Never revert a file to "the committed version" to fix something
+
+The committed `ble.js` was the broken one for a long time. An agent reverting it to
+HEAD is exactly how live scoring died on 2026-08-26. Check `npm test` and the real
+board, not git history, for what "correct" means.
+
+### 0.3 Port 3181 serves TWO different overlays - do not merge the routes
+
+| route | file | OBS source |
+|---|---|---|
+| `/overlay.html` | `overlay.html` - column scoreboard | "Browser", 480x1080 |
+| `/overlay`, `/dartboard-overlay.html` | `dartboard-overlay.html` - dartboard | "Browser 2", 1080x1080 |
+
+Folding `/overlay.html` in with the dartboard routes puts a dartboard in BOTH OBS
+sources. That has already happened once.
+
+### 0.4 Do not tell the user to restart the service casually
+
+`Restart-Service dartslive-scorer` swaps in EVERY accumulated uncommitted `server.js`
+change at once, and the running build is often older than the file on disk. Before
+recommending a restart, diff what is about to go live and verify the overlay routes
+still resolve (run the real `server.js` on a spare port and curl each route's
+`<title>`; it self-generates a cert when `certs/` is absent).
+
+### 0.5 Scope discipline
+
+If asked for a CSS tweak, change CSS. Do not restart services, repoint OBS sources,
+or touch the scoring path as a side quest. Verify the thing you were asked to fix
+actually works before reporting anything else.
+
 > **CRITICAL INSTRUCTION FOR ALL AI AGENTS**: Read this file completely before inspecting or modifying code in this directory. Before completing your session, you MUST run existing tests and record your changes in the Session Log at the bottom.
 
 **Location**: `C:\ai\dartslive-scorer` — machine-owned, belongs to `DESKTOP-1O08HKV` (KITCHEN PC) only. See `.machine`; a pre-push hook blocks pushes from any other machine.
