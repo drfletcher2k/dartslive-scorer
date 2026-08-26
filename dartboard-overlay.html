@@ -1,646 +1,680 @@
-<!doctype html>
+<!DOCTYPE html>
+<!--
+  ================================================================
+  THIS FILE IS DELIBERATELY NOT THE DARTBOARD. DO NOT "RESTORE" IT.
+  ================================================================
+  It holds the COLUMN SCOREBOARD (a copy of overlay.html) on purpose.
+
+  The dartslive-scorer service currently runs an older server.js whose
+  route table sends THIS file for /overlay.html - the URL that OBS
+  source "Browser" (480x1080) uses. Putting the scoreboard here is what
+  makes that source work without restarting the service.
+
+  The genuine dartboard page is dartboard-overlay.real.html. OBS source
+  "Browser 2" loads its own copy from Downloads over file://.
+
+  Cleanup, ONLY after `Restart-Service dartslive-scorer`:
+    1. cp dartboard-overlay.real.html dartboard-overlay.html
+    2. point OBS "Browser 2" back at
+       http://127.0.0.1:3181/overlay?ws=ws://127.0.0.1:3181/overlay/ws
+    3. delete the Downloads copy of overlay.html
+  See AGENTS.md Section 0.6.
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Dartboard Live Overlay</title>
+<title>Dartslive Overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bed-black:#141519;
-    --bed-white:#c6ccd6;
-    --bed-red:#bd1a2d;
-    --bed-blue:#1f4bb8;
-    --rib:#08090c;
-    --bezel:#141519;
-    --num:#f2f5f9;
-    --accent:#39d8ff;
-  }
-  *{margin:0;padding:0;box-sizing:border-box}
-  html,body{width:100%;height:100%;overflow:hidden;background:transparent}
-  #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
-  #wrap{position:relative;width:min(100vw,100vh);height:min(100vw,100vh)}
-
-  /* ---------- environment: dark tech volume the board sits in ---------- */
-  #env{position:absolute;inset:-14%;pointer-events:none}
-  #env.off{display:none}
-  #env .base{
-    position:absolute;inset:0;
-    background:
-      radial-gradient(circle at 50% 44%, #10182a 0%, #080c15 46%, #04060b 74%, #020306 100%);
-  }
-  #env .grid{
-    position:absolute;inset:0;opacity:.16;
-    background-image:
-      linear-gradient(rgba(57,216,255,.55) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(57,216,255,.55) 1px, transparent 1px);
-    background-size:5.2% 5.2%, 5.2% 5.2%;
-    mask-image:radial-gradient(circle at 50% 50%, #000 30%, transparent 72%);
-    -webkit-mask-image:radial-gradient(circle at 50% 50%, #000 30%, transparent 72%);
-  }
-  #env .pool{position:absolute;inset:0;mix-blend-mode:screen;opacity:.5;
-    background:
-      radial-gradient(38% 30% at 20% 26%, rgba(255,42,64,.35), transparent 70%),
-      radial-gradient(38% 30% at 82% 74%, rgba(45,120,255,.35), transparent 70%);
-  }
-  #env .scan{position:absolute;inset:0;opacity:.10;
-    background:repeating-linear-gradient(to bottom, rgba(255,255,255,.6) 0 1px, transparent 1px 3px);
-  }
-  #env .vig{position:absolute;inset:0;
-    background:radial-gradient(circle at 50% 50%, transparent 52%, rgba(0,0,0,.72) 100%);
-  }
-  #ring{position:absolute;inset:2%;animation:spin 46s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
-
-  /* ---------- board ---------- */
-  svg#board{position:absolute;inset:0;width:100%;height:100%;display:block}
-
-  /* ---------- darts ---------- */
-  #darts{position:absolute;inset:0;pointer-events:none}
-  /* viewBox is -120 -180 240 240, so the tip sits at 50% / 75% of the box.
-     Orientation is baked into the SVG (it depends on where on the board the
-     dart landed), so the CSS transform only ever scales. */
-  .dart{
-    position:absolute;width:24%;aspect-ratio:1;
-    transform-origin:50% 75%;
-    will-change:transform,opacity;
-    animation:thunk 120ms cubic-bezier(.2,1.7,.4,1) both;
-  }
-  .dart svg{width:100%;height:100%;display:block;overflow:visible}
-  @keyframes thunk{
-    from{opacity:0;transform:scale(1.5)}
-    to  {opacity:1;transform:scale(1)}
-  }
-  .dart.leaving{animation:pull 200ms ease-in forwards}
-  @keyframes pull{
-    from{opacity:1;transform:scale(1)}
-    to  {opacity:0;transform:scale(1.8)}
+  /* Column scoreboard for OBS — sized to sit beside a camera feed. Palette,
+     fonts and dart styling are lifted from style.css so it reads as the same
+     board the players are looking at. Scales with the browser source size:
+     1rem = 20px in a 1080-tall column. */
+  :root {
+    --bg:           #07090f;
+    --surface:      #0d1221;
+    --surface2:     #111a2e;
+    --surface3:     #17213e;
+    --border:       #1d2d45;
+    --border2:      #2a4060;
+    --text:         #e8f0fe;
+    --muted:        #4e6a8a;
+    --accent:       #00b4e0;
+    --accent-glow:  rgba(0,180,224,0.35);
+    --green:        #00d97e;
+    --green-glow:   rgba(0,217,126,0.4);
+    --red:          #ff2055;
+    --yellow:       #ffcc00;
+    --yellow-glow:  rgba(255,204,0,0.4);
+    --font-score: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+    --font-ui:    'Inter', system-ui, -apple-system, sans-serif;
   }
 
-  /* ---------- fx layer ---------- */
-  #fx{position:absolute;inset:0;pointer-events:none;overflow:visible}
-  .puff{
-    position:absolute;border-radius:50%;
-    will-change:transform,opacity;
-    animation:puff var(--dur) cubic-bezier(.15,.6,.3,1) forwards;
-  }
-  @keyframes puff{
-    0%  {opacity:.0;transform:translate(-50%,-50%) scale(.18)}
-    12% {opacity:.80}
-    100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(var(--sc))}
-  }
-  .shock{
-    position:absolute;border-radius:50%;border:2px solid var(--c);
-    box-shadow:0 0 14px var(--c), inset 0 0 10px var(--c);
-    transform:translate(-50%,-50%);
-    animation:shock 460ms cubic-bezier(.1,.7,.3,1) forwards;
-  }
-  @keyframes shock{
-    from{width:0;height:0;opacity:.95}
-    to  {width:16%;height:16%;opacity:0}
-  }
-  .pop{
-    position:absolute;transform:translate(-50%,-50%);
-    font:800 clamp(16px,3.8vmin,50px)/1 "Segoe UI",system-ui,sans-serif;
-    letter-spacing:.02em;color:#fff;white-space:nowrap;
-    text-shadow:0 0 6px var(--c),0 0 18px var(--c),0 0 40px var(--c),0 3px 10px rgba(0,0,0,.9);
-    animation:pop 900ms cubic-bezier(.15,.9,.25,1) forwards;
-  }
-  @keyframes pop{
-    0%  {opacity:0;transform:translate(-50%,-92%) scale(.55)}
-    18% {opacity:1;transform:translate(-50%,-118%) scale(1.14)}
-    34% {transform:translate(-50%,-126%) scale(1)}
-    100%{opacity:0;transform:translate(-50%,-168%) scale(1)}
-  }
-  #big{
-    position:absolute;left:50%;top:71%;transform:translate(-50%,-50%);
-    font:900 clamp(28px,10.5vmin,132px)/1 "Segoe UI",system-ui,sans-serif;
-    letter-spacing:-.02em;color:#fff;opacity:0;pointer-events:none;
-  }
-  #big.go{animation:big 1500ms cubic-bezier(.1,.8,.2,1) forwards}
-  @keyframes big{
-    0%  {opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(-6deg)}
-    14% {opacity:1;transform:translate(-50%,-50%) scale(1.16) rotate(2deg)}
-    26% {transform:translate(-50%,-50%) scale(1) rotate(0)}
-    76% {opacity:1;transform:translate(-50%,-50%) scale(1)}
-    100%{opacity:0;transform:translate(-50%,-50%) scale(1.5)}
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: min(calc(100vh / 56), calc(100vw / 26)); }
+  body {
+    background: var(--bg);
+    font-family: var(--font-ui);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
   }
 
-  /* ---------- hud ---------- */
-  #hud{
-    position:absolute;left:3%;bottom:3%;
-    font:600 clamp(12px,2vmin,24px)/1.25 "Segoe UI",system-ui,sans-serif;
-    color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.9);
+  #root { display: flex; flex-direction: column; height: 100%; padding: 0.9rem; gap: 0.9rem; }
+  #board { display: flex; flex-direction: column; gap: 1rem; flex: 1; min-height: 0; }
+
+  /* ---- header ---- */
+  .ov-head { display: flex; align-items: baseline; gap: 0.8rem; flex-shrink: 0; }
+  .ov-title {
+    font-family: var(--font-score);
+    font-size: 2.6rem;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    text-transform: uppercase;
   }
-  #hud.hidden{display:none}
-  #last{font-size:1.6em;letter-spacing:.03em;text-transform:uppercase}
-  #tot{opacity:.72;font-weight:500;margin-top:.2em}
-  #status{
-    position:absolute;right:3%;top:3%;display:flex;align-items:center;gap:.5em;
-    font:600 clamp(9px,1.4vmin,17px)/1 "Segoe UI",system-ui,sans-serif;
-    color:rgba(255,255,255,.65);letter-spacing:.14em;text-transform:uppercase;
+  .ov-sub {
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    color: var(--muted);
+    text-transform: uppercase;
   }
-  #status.hidden{display:none}
-  #dot{width:.7em;height:.7em;border-radius:50%;background:#ff4d4d;box-shadow:0 0 10px currentColor}
-  #dot.on{background:#37e08a}
-  #dot.demo{background:#ffc93c}
+
+  .ov-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.26em;
+    color: var(--muted);
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+
+  /* ---- player cards ---- */
+  .ov-players { display: flex; flex-direction: column; gap: 0.5rem; flex-shrink: 0; }
+  .ov-player {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.8rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 0.3rem solid var(--pc);
+    border-radius: 0.7rem;
+    opacity: 0.55;
+  }
+  .ov-player.active {
+    opacity: 1;
+    background: linear-gradient(90deg, var(--pcdim), var(--surface2) 65%);
+    border-color: var(--pc);
+    box-shadow: 0 0 1.2rem var(--pcg);
+  }
+  .ov-player .nm {
+    flex: 1;
+    font-family: var(--font-score);
+    font-size: 2.1rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ov-player.active .nm { color: var(--pc); }
+  .ov-player .sc {
+    font-family: var(--font-score);
+    font-size: 3.8rem;
+    font-weight: 900;
+    line-height: 0.85;
+    letter-spacing: -0.03em;
+  }
+  .ov-player .out {
+    font-family: var(--font-ui);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: var(--green);
+    padding: 0.2rem 0.45rem;
+    border: 1px solid var(--green);
+    border-radius: 0.25rem;
+  }
+
+  /* ---- turn area ---- */
+  /* min-height:0 lets the chips give way when the marks table is tall (lots of
+     players) instead of the board spilling over the NOW THROWING banner. The
+     chip text is sized in cqh, so it shrinks with them. */
+  .ov-turn { display: flex; flex-direction: column; gap: 0.55rem; flex: 1; min-height: 0; justify-content: center; }
+  .ov-turn.stale { opacity: 0.62; }
+
+  /* dart boxes — mirrors .dart-box in style.css */
+  .dart-boxes { display: flex; gap: 0.45rem; height: 13rem; }
+  .dart-box {
+    flex: 1;
+    border: 2px dashed var(--border2);
+    border-radius: 0.7rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    background: var(--surface2);
+    overflow: hidden;
+  }
+  .dart-box .dart-multiplier {
+    font-family: var(--font-score);
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .dart-box .dart-number {
+    font-family: var(--font-score);
+    font-size: 5.6rem;
+    font-weight: 900;
+    color: var(--accent);
+    line-height: 0.9;
+    letter-spacing: -0.05em;
+  }
+  .dart-box .dart-pts {
+    font-family: var(--font-score);
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 1;
+    letter-spacing: 0.03em;
+  }
+  /* "BULL" is far wider than a two-digit number and was being clipped by the
+     box at the full .dart-number size. */
+  .dart-box.long-num .dart-number { font-size: 3.4rem; letter-spacing: 0; }
+  .dart-box.empty .dart-multiplier { opacity: 0.5; }
+  .dart-box.empty .dart-number,
+  .dart-box.empty .dart-pts { display: none; }
+  .dart-box.filled { border-style: solid; border-color: var(--border2); }
+  .dart-box.filled .dart-multiplier { color: var(--text); opacity: 0.7; }
+  .dart-box.filled .dart-number { color: var(--text); }
+  .dart-box.bust-dart { border-style: solid; border-color: var(--red); background: rgba(255,32,85,0.1); }
+  .dart-box.bust-dart .dart-multiplier,
+  .dart-box.bust-dart .dart-number,
+  .dart-box.bust-dart .dart-pts { color: var(--red); }
+  .dart-box.win-dart {
+    border-style: solid;
+    border-color: var(--yellow);
+    background: rgba(255,204,0,0.08);
+    box-shadow: 0 0 0.7rem var(--yellow-glow);
+  }
+  .dart-box.win-dart .dart-multiplier,
+  .dart-box.win-dart .dart-number,
+  .dart-box.win-dart .dart-pts { color: var(--yellow); }
+  .dart-box.skipped-dart { border-style: solid; border-color: var(--muted); opacity: 0.5; }
+  .dart-box.next-slot {
+    border-style: solid;
+    border-color: var(--accent);
+    animation: pulse-ring 1.6s ease-in-out infinite;
+  }
+  .dart-box.dart-landed { animation: dart-pop 0.42s cubic-bezier(0.34,1.56,0.64,1) both; }
+
+  /* cricket chips — mirrors .cricket-dart-chip in style.css, but the throw
+     reads on ONE line (SINGLE 11) at the largest size that fits. The font sizes
+     are container-relative so the text tracks the chip as it shrinks when the
+     marks table grows with the player count; the plain rem value on each is the
+     pre-container-query fallback. The cqw term is what actually binds: it is
+     set so the widest possible throw, DOUBLE BULL, still fits on the line. */
+  .ckt-col { display: flex; flex-direction: column; gap: 0.4rem; height: 17rem; }
+  .ckt-chip {
+    flex: 1;
+    background: var(--surface2);
+    border: 1.5px dashed var(--border2);
+    border-radius: 0.7rem;
+    padding: 0.28rem 0.5rem;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 0;
+    overflow: hidden;
+    container-type: size;
+  }
+  .chip-diamond {
+    width: 3.1rem;
+    height: 3.1rem;
+    background: var(--bg);
+    border-radius: 0.25rem;
+    transform: rotate(45deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid var(--border2);
+    opacity: 0.35;
+  }
+  .chip-svg-wrap { transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; }
+  .chip-svg-wrap svg { width: 4.2rem; height: auto; }
+  .chip-text {
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.4rem;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .chip-multiplier {
+    font-family: var(--font-score);
+    font-size: 2.6rem;
+    font-size: min(75cqh, 15.4cqw);
+    font-weight: 800;
+    color: var(--muted);
+    letter-spacing: 0.03em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .chip-number {
+    font-family: var(--font-score);
+    font-size: 3.4rem;
+    font-size: min(96cqh, 19.7cqw);
+    font-weight: 900;
+    color: var(--muted);
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  .ckt-chip.filled { border-style: solid; border-color: var(--border2); }
+  .ckt-chip.filled .chip-multiplier { color: var(--text); opacity: 0.7; }
+  .ckt-chip.filled .chip-number { color: var(--text); }
+  .ckt-chip.filled .chip-diamond { opacity: 0.75; }
+  .ckt-chip.scored {
+    border-style: solid;
+    border-color: var(--green);
+    background: rgba(0,217,126,0.08);
+    box-shadow: 0 0 0.5rem var(--green-glow);
+  }
+  .ckt-chip.scored .chip-multiplier { color: var(--green); opacity: 0.8; }
+  .ckt-chip.scored .chip-number { color: var(--green); }
+  .ckt-chip.scored .chip-diamond { opacity: 1; }
+  .ckt-chip.win-dart {
+    border-style: solid;
+    border-color: var(--yellow);
+    background: rgba(255,204,0,0.08);
+    box-shadow: 0 0 0.5rem var(--yellow-glow);
+  }
+  .ckt-chip.win-dart .chip-multiplier,
+  .ckt-chip.win-dart .chip-number { color: var(--yellow); opacity: 0.9; }
+  .ckt-chip.win-dart .chip-diamond { opacity: 1; }
+  .ckt-chip.next-slot {
+    border-style: solid;
+    border-color: var(--accent);
+    animation: pulse-ring 1.6s ease-in-out infinite;
+  }
+  .ckt-chip.next-slot .chip-diamond { opacity: 0.55; }
+  .ckt-chip.dart-landed { animation: dart-pop 0.42s cubic-bezier(0.34,1.56,0.64,1) both; }
+
+  .ov-total {
+    font-family: var(--font-score);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+  .ov-total b { color: var(--text); font-size: 2.2rem; font-weight: 900; }
+
+  /* ---- cricket marks table ---- */
+  table.ckt-marks { border-collapse: collapse; width: 100%; flex-shrink: 0; }
+  table.ckt-marks th, table.ckt-marks td { padding: 0.28rem 0.12rem; text-align: center; }
+  table.ckt-marks th {
+    font-family: var(--font-ui);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  table.ckt-marks td.nm {
+    text-align: left;
+    font-family: var(--font-score);
+    font-size: 1.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    border-left: 0.25rem solid var(--pc);
+    padding-left: 0.45rem;
+    white-space: nowrap;
+  }
+  table.ckt-marks td.mk { font-family: var(--font-score); font-size: 1.9rem; font-weight: 800; color: var(--muted); }
+  table.ckt-marks td.mk.closed { color: var(--green); }
+  table.ckt-marks td.pt { font-family: var(--font-score); font-size: 2.4rem; font-weight: 900; }
+  table.ckt-marks tr.pl { opacity: 0.55; }
+  table.ckt-marks tr.pl.active { opacity: 1; }
+  table.ckt-marks tr.pl.active td.nm { color: var(--pc); }
+
+  /* ---- now throwing banner (bottom) ---- */
+  #now { margin-top: auto; flex-shrink: 0; }
+  #now:empty { display: none; }
+  .ov-now {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.8rem 1rem;
+    border: 2px solid var(--pc);
+    border-radius: 0.7rem;
+    background: var(--surface2);
+  }
+  .ov-now .lbl {
+    font-family: var(--font-ui);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.34em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .ov-now .who {
+    font-family: var(--font-score);
+    font-size: 3.4rem;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    color: var(--pc);
+    text-transform: uppercase;
+  }
+  .ov-now.flash { animation: now-flash 0.6s ease-in-out 5; }
+  .ov-now.win { border-color: var(--yellow); background: rgba(255,204,0,0.1); }
+  .ov-now.win .who { color: var(--yellow); }
+  .ov-now.win .lbl { color: var(--yellow); opacity: 0.8; }
+
+  @keyframes now-flash {
+    0%, 100% { background: var(--surface2);    box-shadow: 0 0 0 0 var(--pcg); }
+    50%      { background: var(--pcdim);       box-shadow: 0 0 1.6rem 0.2rem var(--pcg); }
+  }
+  @keyframes dart-pop {
+    0%   { transform: scale(0.35); opacity: 0; }
+    55%  { transform: scale(1.18); }
+    78%  { transform: scale(0.94); }
+    100% { transform: scale(1);    opacity: 1; }
+  }
+  @keyframes pulse-ring {
+    0%, 100% { box-shadow: 0 0 0 0 var(--accent-glow), inset 0 0 0.4rem rgba(0,180,224,0.08); }
+    50%      { box-shadow: 0 0 0 0.35rem rgba(0,180,224,0), inset 0 0 0.8rem rgba(0,180,224,0.18); }
+  }
 </style>
 </head>
 <body>
-<div id="stage"><div id="wrap">
-  <div id="env">
-    <div class="base"></div><div class="pool"></div><div class="grid"></div>
-    <svg id="ring" viewBox="0 0 1000 1000">
-      <circle cx="500" cy="500" r="486" fill="none" stroke="rgba(57,216,255,.30)"
-              stroke-width="1.6" stroke-dasharray="3 15"/>
-      <circle cx="500" cy="500" r="472" fill="none" stroke="rgba(57,216,255,.16)"
-              stroke-width="1" stroke-dasharray="46 220"/>
-    </svg>
-    <div class="scan"></div><div class="vig"></div>
-  </div>
-  <svg id="board" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
-  <div id="darts"></div>
-  <div id="fx"></div>
-  <div id="big"></div>
-  <div id="status"><span id="dot"></span><span id="stxt">offline</span></div>
-  <div id="hud"><div id="last">&nbsp;</div><div id="tot">&nbsp;</div></div>
-</div></div>
+<div id="root"></div>
 <script>
-"use strict";
-/* ==================================================================
-   Dartboard live overlay — DARTSLIVE-style soft-tip board.
-   Darts are placed the instant an event lands; there is no flight
-   animation, because a flight animation is latency you chose to add.
-   ================================================================== */
+'use strict';
 
-const Q = new URLSearchParams(location.search);
-const CFG = {
-  ws:       Q.get('ws')     || '',
-  sse:      Q.get('sse')    || '',
-  demo:     Q.get('demo')   === '1',
-  labels:   Q.get('labels') !== '0',
-  status:   Q.get('status') !== '0',
-  env:      Q.get('env')    !== '0',     // tech backdrop; env=0 -> transparent
-  fx:       Q.get('fx')     !== '0',     // smoke / flash / neon
-  smoke:    parseFloat(Q.get('smoke') ?? '1'),
-  jitter:   parseFloat(Q.get('jitter') ?? '1'),
-  hold:     parseInt(Q.get('hold')  ?? '0', 10),
-  maxDarts: parseInt(Q.get('darts') ?? '3', 10)
-};
-if (!CFG.env)    document.getElementById('env').classList.add('off');
-if (!CFG.labels) document.getElementById('hud').classList.add('hidden');
-if (!CFG.status) document.getElementById('status').classList.add('hidden');
+// Palette mirrors PLAYER_COLORS in index.html so the overlay matches the tablet
+const PLAYER_COLORS = [
+  { color: '#E83535', glow: 'rgba(232,53,53,0.45)',   dim: 'rgba(232,53,53,0.22)'   },
+  { color: '#3B7EE8', glow: 'rgba(59,126,232,0.45)',  dim: 'rgba(59,126,232,0.22)'  },
+  { color: '#FF8C00', glow: 'rgba(255,140,0,0.45)',   dim: 'rgba(255,140,0,0.22)'   },
+  { color: '#A855F7', glow: 'rgba(168,85,247,0.45)',  dim: 'rgba(168,85,247,0.22)'  },
+  { color: '#00D97E', glow: 'rgba(0,217,126,0.45)',   dim: 'rgba(0,217,126,0.22)'   },
+  { color: '#00B4E0', glow: 'rgba(0,180,224,0.45)',   dim: 'rgba(0,180,224,0.22)'   },
+  { color: '#FF6B9D', glow: 'rgba(255,107,157,0.45)', dim: 'rgba(255,107,157,0.22)' },
+  { color: '#FFCC00', glow: 'rgba(255,204,0,0.45)',   dim: 'rgba(255,204,0,0.22)'   },
+  { color: '#5AB8F5', glow: 'rgba(90,184,245,0.45)',  dim: 'rgba(90,184,245,0.22)'  },
+];
+const PREDEFINED_PLAYERS = ['Dan', 'Albie', 'Tobby', 'Boo Piece', 'Jack', 'Edwards', 'BB', 'Dapp', 'Stoner'];
+const CRICKET_NUMBERS = [20, 19, 18, 17, 16, 15, 25];
 
-/* ---------- geometry (tuned to the DARTSLIVE face, not steel-tip) ---------- */
-const C = 500, DO = 340;
-const R = {
-  bullIn:  DO*0.045,
-  bullOut: DO*0.090,
-  trebIn:  DO*0.551,
-  trebOut: DO*0.638,
-  dblIn:   DO*0.913,
-  dblOut:  DO,         // 340.0
-  gutter:  DO*1.035,
-  bezIn:   DO*1.055,
-  numR:    DO*1.130,
-  bezOut:  DO*1.430
-};
-const SEG = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
-const SEG_DEG = 18;
-const polar = (r,a)=>{ const t=(a-90)*Math.PI/180; return [C+r*Math.cos(t), C+r*Math.sin(t)]; };
-function sector(r0,r1,a0,a1){
-  const [x0,y0]=polar(r1,a0),[x1,y1]=polar(r1,a1),[x2,y2]=polar(r0,a1),[x3,y3]=polar(r0,a0);
-  return `M${x0.toFixed(2)},${y0.toFixed(2)}A${r1},${r1} 0 0 1 ${x1.toFixed(2)},${y1.toFixed(2)}`
-       + `L${x2.toFixed(2)},${y2.toFixed(2)}A${r0},${r0} 0 0 0 ${x3.toFixed(2)},${y3.toFixed(2)}Z`;
+// The dart graphic from the cricket chips in index.html
+const DART_SVG = '<svg viewBox="0 0 190 58" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
+  + '<polygon points="30,29 0,5 17,29" fill="#cc1f35"/>'
+  + '<polygon points="30,29 0,53 17,29" fill="#cc1f35"/>'
+  + '<polygon points="30,29 10,13 22,29" fill="#f03050" opacity="0.75"/>'
+  + '<polygon points="30,29 10,45 22,29" fill="#f03050" opacity="0.75"/>'
+  + '<rect x="30" y="26.5" width="40" height="5" rx="2.5" fill="#3d5170"/>'
+  + '<rect x="70" y="21" width="66" height="16" rx="8" fill="#b87c10"/>'
+  + '<rect x="70" y="21" width="66" height="6" rx="4" fill="#e8a830" opacity="0.55"/>'
+  + '<rect x="83" y="21" width="2.5" height="16" rx="1" fill="#7a5008"/>'
+  + '<rect x="93" y="21" width="2.5" height="16" rx="1" fill="#7a5008"/>'
+  + '<rect x="103" y="21" width="2.5" height="16" rx="1" fill="#7a5008"/>'
+  + '<rect x="113" y="21" width="2.5" height="16" rx="1" fill="#7a5008"/>'
+  + '<rect x="136" y="23" width="12" height="12" rx="2" fill="#6e84a8"/>'
+  + '<polygon points="148,29 190,29 148,26 148,32" fill="#c0cee0"/>'
+  + '</svg>';
+
+function playerColor(name, fallbackIdx) {
+  const idx = PREDEFINED_PLAYERS.indexOf(String(name == null ? '' : name).trim());
+  return idx >= 0 ? PLAYER_COLORS[idx] : PLAYER_COLORS[fallbackIdx % PLAYER_COLORS.length];
 }
 
-/* wedge 20 is black; alternating. black wedges carry RED multipliers,
-   white wedges carry BLUE — the DARTSLIVE scheme. */
-const isBlackWedge = i => i % 2 === 0;
-const BED_FILL = {black:'var(--bed-black)', white:'var(--bed-white)',
-                  red:'var(--bed-red)',     blue:'var(--bed-blue)'};
-const NEON     = {black:'#8fd0ff', white:'#d6f1ff', red:'#ff3346', blue:'#3f8bff'};
-
-function bedOf(hit){
-  if (hit.ring === 'BULL' || hit.ring === 'DBULL') return 'red';
-  const i = SEG.indexOf(hit.segment);
-  if (i < 0 || hit.ring === 'MISS') return 'black';
-  const blk = isBlackWedge(i);
-  if (hit.ring === 'T' || hit.ring === 'D') return blk ? 'red' : 'blue';
-  return blk ? 'black' : 'white';
+function colorVars(name, idx) {
+  const c = playerColor(name, idx);
+  return '--pc:' + c.color + ';--pcg:' + c.glow + ';--pcdim:' + c.dim;
 }
 
-const NS='http://www.w3.org/2000/svg';
-const svgEl=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e;};
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, ch => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]
+  ));
+}
 
-/* ---------- build the board ---------- */
-const boardSvg = document.getElementById('board');
-const fxGroup  = svgEl('g',{id:'fxg'});
-(function build(){
-  const f = document.createDocumentFragment();
-  const defs = svgEl('defs');
-  defs.innerHTML =
-    // perforated surface
-    '<pattern id="perfD" width="6.4" height="6.4" patternUnits="userSpaceOnUse">'
-    +'<circle cx="3.2" cy="3.2" r="1.35" fill="#000"/></pattern>'
-    +'<pattern id="perfL" width="6.4" height="6.4" patternUnits="userSpaceOnUse">'
-    +'<circle cx="3.2" cy="3.2" r="1.05" fill="#fff"/></pattern>'
-    // bezel shading
-    +'<radialGradient id="bez" cx="38%" cy="30%" r="80%">'
-    +'<stop offset="0%" stop-color="#33363d"/><stop offset="52%" stop-color="#191b20"/>'
-    +'<stop offset="100%" stop-color="#0a0b0e"/></radialGradient>'
-    // key light across the playing surface
-    +'<radialGradient id="key" cx="38%" cy="28%" r="82%">'
-    +'<stop offset="0%" stop-color="#fff" stop-opacity=".16"/>'
-    +'<stop offset="48%" stop-color="#fff" stop-opacity="0"/>'
-    +'<stop offset="100%" stop-color="#000" stop-opacity=".42"/></radialGradient>'
-    // rim glow
-    +'<radialGradient id="rim" cx="50%" cy="50%" r="50%">'
-    +'<stop offset="90%" stop-color="var(--accent)" stop-opacity="0"/>'
-    +'<stop offset="97%" stop-color="var(--accent)" stop-opacity=".30"/>'
-    +'<stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></radialGradient>'
-    +'<filter id="glow" x="-60%" y="-60%" width="220%" height="220%">'
-    +'<feGaussianBlur stdDeviation="5" result="b"/><feMerge>'
-    +'<feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
-  f.appendChild(defs);
+// Same split as parseDartLabel() in index.html — TRIPLE / 20 rather than T20
+function parseDartLabel(label) {
+  if (!label || label === '—') return { word: '—', num: '' };
+  if (label === 'DBULL') return { word: 'DOUBLE', num: 'BULL' };
+  if (label === 'BULL')  return { word: 'BULL',   num: '' };
+  const m = label.match(/^([TDS])(\d+)$/);
+  if (!m) return { word: label, num: '' };
+  return { word: { T: 'TRIPLE', D: 'DOUBLE', S: 'SINGLE' }[m[1]], num: m[2] };
+}
 
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.bezOut+16,fill:'url(#rim)'}));
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.bezOut,fill:'url(#bez)'}));
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.bezIn+3,fill:'#0b0c0f'}));
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.bezIn+3,fill:'url(#perfL)',opacity:'.055'}));
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.gutter,fill:'#101115'}));
+function marksDisplay(count) {
+  if (count <= 0) return '';
+  if (count === 1) return '/';
+  if (count === 2) return 'X';
+  return '&#9678;';
+}
 
-  SEG.forEach((num,i)=>{
-    const a0=i*SEG_DEG-9, a1=i*SEG_DEG+9;
-    const blk = isBlackWedge(i);
-    const single = blk ? BED_FILL.black : BED_FILL.white;
-    const multi  = blk ? BED_FILL.red   : BED_FILL.blue;
-    f.appendChild(svgEl('path',{d:sector(R.bullOut,R.trebIn ,a0,a1),fill:single}));
-    f.appendChild(svgEl('path',{d:sector(R.trebIn ,R.trebOut,a0,a1),fill:multi }));
-    f.appendChild(svgEl('path',{d:sector(R.trebOut,R.dblIn  ,a0,a1),fill:single}));
-    f.appendChild(svgEl('path',{d:sector(R.dblIn  ,R.dblOut ,a0,a1),fill:multi }));
-  });
+// Flag the common one-dart finishes so the stream can see a checkout coming
+function outHint(score, doubleOut) {
+  if (!doubleOut) return score <= 60;
+  return score === 50 || (score <= 40 && score % 2 === 0);
+}
 
-  // perforation, once over the whole play surface
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.dblOut,fill:'url(#perfD)',opacity:'.42'}));
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.dblOut,fill:'url(#perfL)',opacity:'.09'}));
-
-  // bull: dark centre inside a red ring, as on the real board
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.bullOut,fill:'var(--bed-red)'}));
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.bullIn ,fill:'#141519'}));
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.bullIn,fill:'none',
-                                stroke:'#ff3346','stroke-width':'1.2','stroke-opacity':'.5'}));
-
-  // moulded plastic ribs — dark, not silver wire
-  const rib = svgEl('g',{stroke:'var(--rib)',fill:'none','stroke-linecap':'round'});
-  for(let i=0;i<20;i++){
-    const a=i*SEG_DEG+9;
-    const [x0,y0]=polar(R.bullOut,a),[x1,y1]=polar(R.dblOut,a);
-    rib.appendChild(svgEl('line',{x1:x0,y1:y0,x2:x1,y2:y1,'stroke-width':4.2}));
+// Between turns the live turn is empty, so hold the turn that just finished on
+// screen — otherwise the third dart is never visible for more than an instant.
+function turnDarts(state) {
+  if (state.currentTurn.dartCount > 0) {
+    return { darts: state.currentTurn.darts, stale: false, name: null };
   }
-  [R.bullOut,R.trebIn,R.trebOut,R.dblIn].forEach(r=>
-    rib.appendChild(svgEl('circle',{cx:C,cy:C,r,'stroke-width':4.2})));
-  rib.appendChild(svgEl('circle',{cx:C,cy:C,r:R.dblOut,'stroke-width':5.5}));
-  f.appendChild(rib);
-
-  f.appendChild(svgEl('circle',{cx:C,cy:C,r:R.dblOut,fill:'url(#key)'}));
-
-  // numbers: upright, like the real board
-  const nums = svgEl('g',{fill:'var(--num)','font-family':'"Segoe UI",Arial,sans-serif',
-    'font-weight':'600','font-size':'42','text-anchor':'middle'});
-  SEG.forEach((num,i)=>{
-    const [x,y] = polar(R.numR, i*SEG_DEG);
-    const t = svgEl('text',{x:x.toFixed(1), y:y.toFixed(1), dy:'.35em'});
-    t.textContent = num; nums.appendChild(t);
-  });
-  f.appendChild(nums);
-
-  f.appendChild(fxGroup);
-  boardSvg.appendChild(f);
-})();
-
-/* ---------- placement ----------
-   A BLE board reports segment + ring, never a coordinate. The dart is
-   placed at a deterministic point inside the bed that was actually hit. */
-function rnd(seed){ let x=(seed|0)||0x2545F491; x^=x<<13; x^=x>>>17; x^=x<<5; return ((x>>>0)%100000)/100000; }
-const BANDS = {T:[R.trebIn,R.trebOut], D:[R.dblIn,R.dblOut],
-               S:[R.trebOut,R.dblIn],  SI:[R.bullOut,R.trebIn]};
-function placement(hit,n){
-  const j = Math.max(0,Math.min(1,CFG.jitter));
-  if (hit.ring==='DBULL') return polar(rnd(n*7919)*R.bullIn*0.55*j, rnd(n*104729)*360);
-  if (hit.ring==='BULL')  return polar(R.bullIn+(R.bullOut-R.bullIn)*(0.32+0.42*rnd(n*7919)*j), rnd(n*104729)*360);
-  const i = SEG.indexOf(hit.segment);
-  if (i<0 || hit.ring==='MISS'){
-    const a = i<0 ? rnd(n*31337)*360 : i*SEG_DEG+(rnd(n*31337)-0.5)*16;
-    return polar(R.dblOut+9+rnd(n*7919)*30, a);
+  const last = state.history[0];
+  if (last && state.phase !== 'won') {
+    return { darts: last.darts, stale: true, name: last.playerName };
   }
-  const [r0,r1] = BANDS[hit.ring] || BANDS.S;
-  return polar(r0+(r1-r0)*(0.5+(rnd(n*7919)-0.5)*0.62*j),
-               i*SEG_DEG+(rnd(n*104729)-0.5)*13*j);
+  if (last) return { darts: last.darts, stale: true, name: last.playerName };
+  return { darts: [], stale: false, name: null };
 }
 
-/* ---------- dart sprite ----------
-   The board is viewed face-on, so a landed dart points at the camera and is
-   heavily foreshortened: you mostly see the flight, end-on, with a stub of
-   barrel behind it. Two things set its on-screen direction:
-     * the dart sits tail-high (thrown on a descending arc), so the tail
-       projects upward;
-     * weak perspective pushes the tail radially outward from board centre,
-       so a dart in the 3 bed leans down, one in the 20 bed leans up.
-   A dart low on the board is therefore closer to end-on and reads shorter. */
-const PERSP  = 0.135;   // radial spread per unit of stick-out
-const UPTILT = 68;      // board units the tail rides above the tip
-
-function dartGeometry(x, y, n){
-  const jx = (rnd(n*40503)-0.5)*15, jy = (rnd(n*22271)-0.5)*16;
-  const tx = (x-C)*PERSP + jx;
-  const ty = (y-C)*PERSP - UPTILT + jy;
-  let H = Math.hypot(tx,ty);
-  H = Math.max(30, Math.min(118, H));
-  return {H, ang: Math.atan2(tx, -ty)*180/Math.PI, spin:(rnd(n*99991)-0.5)*12};
+// Darts that appeared since the last frame get the landing animation. Rebuilt
+// nodes without the class simply don't animate.
+let prevDartKeys = [];
+function landedFlags(darts, stale) {
+  const keys = stale ? [] : darts.map((d, i) => i + ':' + d.segment.label + ':' + (d.counted !== false));
+  const flags = keys.map((k, i) => prevDartKeys[i] !== k);
+  prevDartKeys = keys;
+  return flags;
 }
 
-function dartSvg(H, ang, c, spin){
-  /* A flight is a fixed physical object — roughly 8% of the board across —
-     so it barely grows with the dart's lean. Only its foreshortening changes. */
-  const fl   = 26 + H*0.045;
-  const squash = 0.62 + H/118*0.22;          // more lean -> less foreshortened
-  const hub  = -H*0.78;
-  const P = (ang,r)=>{ const t=ang*Math.PI/180;
-    return `${(Math.sin(t)*r).toFixed(1)},${(-Math.cos(t)*r).toFixed(1)}`; };
-  /* One wing: broad, rounded outer edge, running all the way back to the shaft.
-     At 40 degrees of half-width the four wings overlap into a single rosette
-     with shallow notches — separated blades read as a rotor, not a flight. */
-  const wing = (a,len)=>`M0,0 L${P(a-45,len*0.62)} Q${P(a-33,len*0.97)} ${P(a,len)} `
-                      + `Q${P(a+33,len*0.97)} ${P(a+45,len*0.62)} Z`;
-  const rose = wing(0,fl)+wing(90,fl)+wing(180,fl)+wing(270,fl);
-  return `<svg viewBox="-120 -180 240 240">
-  <defs>
-    <linearGradient id="brl" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%"   stop-color="#3b434d"/><stop offset="30%" stop-color="#e2e9f1"/>
-      <stop offset="55%"  stop-color="#97a2ae"/><stop offset="100%" stop-color="#232830"/>
-    </linearGradient>
-    <linearGradient id="flt" x1=".15" y1="0" x2=".85" y2="1">
-      <stop offset="0%"   stop-color="#4d5661"/><stop offset="32%" stop-color="#282e36"/>
-      <stop offset="68%"  stop-color="#171b21"/><stop offset="100%" stop-color="#0d1014"/>
-    </linearGradient>
-    <radialGradient id="dsh" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#000" stop-opacity=".34"/>
-      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-
-  <!-- cast shadow: light is fixed upper-left, so this does not swing with the dart -->
-  <g transform="rotate(148)"><ellipse cx="0" cy="-16" rx="6.5" ry="18" fill="url(#dsh)"/></g>
-
-  <g transform="rotate(${ang.toFixed(2)})">
-    <!-- barrel: a stub, because we are looking down its axis -->
-    <path d="M-3.4,1 L3.4,1 L7.4,${(-H*0.46).toFixed(1)} L-7.4,${(-H*0.46).toFixed(1)} Z"
-          fill="url(#brl)" stroke="#10141a" stroke-width=".9" stroke-opacity=".8"/>
-    <g stroke="#1b1f26" stroke-width="1.1" opacity=".55">
-      <line x1="-6.4" y1="${(-H*0.36).toFixed(1)}" x2="6.4" y2="${(-H*0.36).toFixed(1)}"/>
-      <line x1="-5.7" y1="${(-H*0.26).toFixed(1)}" x2="5.7" y2="${(-H*0.26).toFixed(1)}"/>
-    </g>
-    <!-- shaft -->
-    <path d="M-2.6,${(-H*0.44).toFixed(1)} L2.6,${(-H*0.44).toFixed(1)}
-             L3.6,${(-H*0.82).toFixed(1)} L-3.6,${(-H*0.82).toFixed(1)} Z" fill="#232931"/>
-    <path d="M-0.9,${(-H*0.44).toFixed(1)} L0.9,${(-H*0.44).toFixed(1)}
-             L1.2,${(-H*0.78).toFixed(1)} L-1.2,${(-H*0.78).toFixed(1)} Z"
-          fill="${c}" opacity=".8"/>
-    <!-- flight, end-on: smoked black moulded wing, shaded as ONE body.
-         Per-blade shading is what made this read as a rotor. -->
-    <g transform="translate(0,${hub.toFixed(1)}) rotate(${spin.toFixed(1)}) scale(1,${squash.toFixed(2)})">
-      <path d="${rose}" fill="url(#flt)" stroke="${c}" stroke-width="1.25"
-            stroke-opacity=".8" stroke-linejoin="round"/>
-      <path d="${rose}" fill="none" stroke="#000" stroke-width=".7"
-            stroke-opacity=".55" stroke-linejoin="round" transform="translate(.8,1.1)"/>
-      <path d="M${P(315,fl*0.86)} Q${P(340,fl*0.62)} ${P(2,fl*0.5)}"
-            fill="none" stroke="#fff" stroke-width="1.4" stroke-opacity=".17"
-            stroke-linecap="round"/>
-      <line x1="${P(0,fl*0.9).split(',')[0]}" y1="${P(0,fl*0.9).split(',')[1]}"
-            x2="${P(180,fl*0.9).split(',')[0]}" y2="${P(180,fl*0.9).split(',')[1]}"
-            stroke="#000" stroke-width=".8" stroke-opacity=".45"/>
-      <line x1="${P(90,fl*0.9).split(',')[0]}" y1="${P(90,fl*0.9).split(',')[1]}"
-            x2="${P(270,fl*0.9).split(',')[0]}" y2="${P(270,fl*0.9).split(',')[1]}"
-            stroke="#000" stroke-width=".8" stroke-opacity=".45"/>
-    </g>
-    <circle cx="0" cy="1" r="4.2" fill="#080a0d" opacity=".75"/>
-    <circle cx="0" cy="0" r="2.4" fill="#fff"/>
-  </g>
-</svg>`;
-}
-
-const dartsEl=document.getElementById('darts'), fxEl=document.getElementById('fx');
-const bigEl=document.getElementById('big');
-const hudLast=document.getElementById('last'), hudTot=document.getElementById('tot');
-let live=[], turn=[], counter=0;
-const pct = v => (v/1000*100).toFixed(3)+'%';
-
-function addDart(hit){
-  counter++;
-  if (live.length >= CFG.maxDarts) clearBoard(true);
-  const [x,y] = placement(hit,counter);
-  const px = pct(x), py = pct(y);
-  const bed = bedOf(hit), c = NEON[bed];
-
-  const g = dartGeometry(x, y, counter);
-  const d = document.createElement('div');
-  d.className='dart';
-  d.style.left = `calc(${px} - 12%)`;
-  d.style.top  = `calc(${py} - 18%)`;
-  if (CFG.fx) d.style.filter = `drop-shadow(0 0 4px ${c}) drop-shadow(0 0 11px ${c})`;
-  d.innerHTML = dartSvg(g.H, g.ang, c, g.spin);
-  dartsEl.appendChild(d);
-  live.push(d);
-
-  if (CFG.fx){ flashBed(hit,c); shock(px,py,c); smoke(px,py,c); scorePop(px,py,hit,c); }
-
-  turn.push(hit);
-  paintHud(hit);
-  if (turn.length===3 && turn.reduce((a,h)=>a+h.score,0)===180) celebrate('180', NEON.red);
-  if (CFG.hold>0) setTimeout(()=>{ if(live.includes(d)) clearBoard(); }, CFG.hold);
-}
-
-/* light up the bed that was hit — the big single beds need less punch
-   than the thin double/treble bands or they swallow the dart */
-const bedFlashOpacity = {T:.78, D:.78, DBULL:.85, BULL:.85, S:.34, SI:.34};
-function flashBed(hit,c){
-  let d;
-  const i = SEG.indexOf(hit.segment);
-  if (hit.ring==='DBULL' || hit.ring==='BULL'){
-    const r = hit.ring==='DBULL' ? R.bullIn : R.bullOut;
-    d = `M${C-r},${C}a${r},${r} 0 1,0 ${r*2},0a${r},${r} 0 1,0 ${-r*2},0`;
-  } else if (i<0 || hit.ring==='MISS') { return; }
-  else {
-    const [r0,r1] = BANDS[hit.ring] || BANDS.S;
-    d = sector(r0,r1,i*SEG_DEG-9,i*SEG_DEG+9);
-  }
-  const op = (bedFlashOpacity[hit.ring] ?? .62);
-  const p = svgEl('path',{d,fill:c,opacity:String(op),filter:'url(#glow)'});
-  fxGroup.appendChild(p);
-  p.animate([{opacity:op},{opacity:0}],{duration:520,easing:'cubic-bezier(.2,.7,.3,1)'})
-   .onfinish = () => p.remove();
-}
-
-function shock(px,py,c){
-  const s=document.createElement('div');
-  s.className='shock'; s.style.left=px; s.style.top=py; s.style.setProperty('--c',c);
-  fxEl.appendChild(s); setTimeout(()=>s.remove(),480);
-}
-
-/* puffs of smoke in the colour of the bed that was hit */
-function smoke(px,py,c){
-  const n = Math.round(15*Math.max(0,Math.min(2,CFG.smoke)));
-  for(let k=0;k<n;k++){
-    const a = Math.random()*Math.PI*2;
-    const dist = 2.2+Math.random()*7.0;                 // vmin
-    const p = document.createElement('div');
-    p.className='puff';
-    p.style.left=px; p.style.top=py;
-    const size = (2.6+Math.random()*5.4).toFixed(2);    // vmin
-    p.style.width=size+'vmin'; p.style.height=size+'vmin';
-    p.style.background=`radial-gradient(circle, ${c} 0%, ${c}cc 30%, ${c}55 52%, transparent 72%)`;
-    p.style.setProperty('--dx', (Math.cos(a)*dist).toFixed(2)+'vmin');
-    p.style.setProperty('--dy', (Math.sin(a)*dist - 2.6 - Math.random()*3.0).toFixed(2)+'vmin');
-    p.style.setProperty('--sc', (1.7+Math.random()*1.7).toFixed(2));
-    p.style.setProperty('--dur',(760+Math.random()*560).toFixed(0)+'ms');
-    fxEl.appendChild(p);
-    setTimeout(()=>p.remove(),1400);
-  }
-}
-
-function scorePop(px,py,hit,c){
-  if (!CFG.labels) return;
-  const el=document.createElement('div');
-  el.className='pop'; el.style.left=px; el.style.top=py; el.style.setProperty('--c',c);
-  el.textContent = hit.ring==='MISS' ? 'MISS' : hit.score;
-  fxEl.appendChild(el); setTimeout(()=>el.remove(),920);
-}
-
-function celebrate(text,c){
-  bigEl.textContent=text;
-  bigEl.style.textShadow=`0 0 10px ${c},0 0 34px ${c},0 0 80px ${c},0 6px 20px rgba(0,0,0,.9)`;
-  bigEl.classList.remove('go'); void bigEl.offsetWidth; bigEl.classList.add('go');
-}
-
-function clearBoard(immediate){
-  const going=live; live=[]; turn=[];
-  going.forEach(d=>{
-    if(immediate){ d.remove(); return; }
-    d.classList.add('leaving'); setTimeout(()=>d.remove(),220);
-  });
-}
-
-function paintHud(hit){
-  if(!CFG.labels) return;
-  const c = NEON[bedOf(hit)];
-  hudLast.innerHTML = `${label(hit)} <span style="color:${c};text-shadow:0 0 12px ${c}">${hit.score}</span>`;
-  hudTot.textContent = turn.length>1 ? `${turn.length} darts · ${turn.reduce((a,h)=>a+h.score,0)}` : '';
-}
-function label(h){
-  if(h.ring==='DBULL') return 'BULL';
-  if(h.ring==='BULL')  return '25';
-  if(h.ring==='MISS')  return 'MISS';
-  return (h.ring==='SI'?'S':h.ring)+h.segment;
-}
-
-/* ---------- event normalisation (unchanged contract) ---------- */
-const NOTATION=/^\s*(S|SI|IS|D|T|DB|SB)?\s*(\d{1,2})?\s*$/i;
-function parseNotation(str){
-  const s=String(str).trim().toUpperCase();
-  if(s==='BULL'||s==='DB'||s==='D25'||s==='50') return {segment:25,ring:'DBULL',score:50};
-  if(s==='SB'||s==='25'||s==='OUTERBULL')       return {segment:25,ring:'BULL', score:25};
-  if(s==='MISS'||s==='OUT'||s==='0'||s==='M')   return {segment:0, ring:'MISS', score:0};
-  const m=NOTATION.exec(s); if(!m||!m[2]) return null;
-  const n=parseInt(m[2],10);
-  let ring=(m[1]||'S').toUpperCase(); if(ring==='IS') ring='SI';
-  const mult = ring==='T'?3:ring==='D'?2:1;
-  return {segment:n,ring,score:n*mult};
-}
-function normalise(raw){
-  if(raw==null) return null;
-  if(typeof raw==='string') return parseNotation(raw);
-  const o=raw;
-  const seg=o.segment ?? o.number ?? o.value ?? o.field ?? o.sector;
-  let ring=o.ring ?? o.bed ?? o.area;
-  const mult=o.multiplier ?? o.mult ?? o.factor;
-  if(ring==null && mult!=null && seg!=null) ring = mult===3?'T':mult===2?'D':'S';
-  if(seg==null && typeof o.score==='string') return parseNotation(o.score);
-  if(seg==null) return null;
-  const n=parseInt(seg,10);
-  if(n===25||n===50||String(ring).toUpperCase()==='BULL'){
-    const dbl=(n===50)||mult===2||String(ring).toUpperCase()==='DBULL';
-    return dbl?{segment:25,ring:'DBULL',score:50}:{segment:25,ring:'BULL',score:25};
-  }
-  ring=String(ring??'S').toUpperCase();
-  if(['IS','INNER','SINGLE_INNER'].includes(ring)) ring='SI';
-  if(['OUTER','SINGLE','SINGLE_OUTER'].includes(ring)) ring='S';
-  if(['TRIPLE','TREBLE'].includes(ring)) ring='T';
-  if(ring==='DOUBLE') ring='D';
-  if(!['S','SI','D','T'].includes(ring)) ring='S';
-  const m2 = ring==='T'?3:ring==='D'?2:1;
-  return {segment:n,ring,score: typeof o.score==='number'?o.score:n*m2};
-}
-
-window.dartOverlay={
-  throwDart(raw){const h=normalise(raw); if(h) addDart(h); return h;},
-  clear(){clearBoard();},
-  setState(list){clearBoard(true);(list||[]).forEach(r=>{const h=normalise(r); if(h) addDart(h);});},
-  celebrate, config:CFG
-};
-window.addEventListener('message',e=>{ if(e.data && typeof e.data==='object') handleEvent(e.data); });
-
-/* ---------- transport ---------- */
-const CLEARS=['clear','pull','pulled','reset','turnend','turn_end','nextplayer','next_player','newturn','new_turn'];
-function handleEvent(msg){
-  try{
-    if(typeof msg==='string'){
-      try{ msg=JSON.parse(msg); }catch{ const h=parseNotation(msg); if(h) addDart(h); return; }
+function renderDartBoxes(state, landed) {
+  const t = turnDarts(state);
+  const live = !t.stale;
+  let html = '<div class="dart-boxes">';
+  for (let i = 0; i < 3; i++) {
+    const d = t.darts[i];
+    let cls = 'dart-box';
+    let word = '—', num = '', pts = '';
+    if (d) {
+      const p = parseDartLabel(d.segment.label);
+      word = p.word;
+      num  = p.num;
+      pts  = (d.segment.score > 0 && String(d.segment.score) !== p.num) ? String(d.segment.score) : '';
+      if (d.bust)             cls += ' bust-dart';
+      else if (d.win)         cls += ' win-dart';
+      else if (!d.counted)  { cls += ' skipped-dart'; pts = '0'; }
+      else                    cls += ' filled';
+      if (num.length > 2) cls += ' long-num';
+      if (landed[i]) cls += ' dart-landed';
+    } else {
+      cls += ' empty';
+      if (live && i === state.currentTurn.dartCount && state.phase !== 'won') cls += ' next-slot';
     }
-    const t=String(msg.type??msg.event??msg.action??'').toLowerCase().replace(/[\s-]/g,'');
-    if(CLEARS.includes(t)){ clearBoard(); return; }
-    if(t==='state'||t==='turn'||Array.isArray(msg.darts)){
-      window.dartOverlay.setState(msg.darts??msg.throws??msg.state??[]); return;
+    html += '<div class="' + cls + '">'
+          + '<span class="dart-multiplier">' + esc(word) + '</span>'
+          + '<span class="dart-number">' + esc(num) + '</span>'
+          + '<span class="dart-pts">' + esc(pts) + '</span>'
+          + '</div>';
+  }
+  return html + '</div>';
+}
+
+function renderCricketChips(state, landed) {
+  const t = turnDarts(state);
+  const live = !t.stale;
+  let html = '<div class="ckt-col">';
+  for (let i = 0; i < 3; i++) {
+    const d = t.darts[i];
+    let cls = 'ckt-chip';
+    let word = '—', num = '';
+    if (d) {
+      const p = parseDartLabel(d.segment.label);
+      word = p.word;
+      num  = p.num;
+      if (d.win)                  cls += ' win-dart';
+      else if (d.pointsScored > 0) cls += ' scored';
+      else                         cls += ' filled';
+      if (landed[i]) cls += ' dart-landed';
+    } else if (live && i === state.currentTurn.dartCount && state.phase !== 'won') {
+      cls += ' next-slot';
     }
-    const h=normalise(msg.dart??msg.throw??msg.hit??msg.data??msg);
-    if(h) addDart(h);
-  }catch(err){ console.warn('[overlay] bad event',err,msg); }
-}
-const dot=document.getElementById('dot'), stxt=document.getElementById('stxt');
-const setStatus=(cls,text)=>{dot.className=cls; stxt.textContent=text;};
-
-function connectWS(url){
-  let ws, retry=500;
-  const open=()=>{
-    setStatus('','connecting');
-    try{ ws=new WebSocket(url); }catch{ return setTimeout(open, retry=Math.min(retry*2,8000)); }
-    ws.onopen   =()=>{retry=500; setStatus('on','live');};
-    ws.onmessage=e=>handleEvent(e.data);
-    ws.onclose  =()=>{setStatus('','reconnecting'); setTimeout(open, retry=Math.min(retry*2,8000));};
-    ws.onerror  =()=>{try{ws.close();}catch{}};
-  };
-  open();
-}
-function connectSSE(url){
-  const es=new EventSource(url);
-  es.onopen=()=>setStatus('on','live');
-  es.onmessage=e=>handleEvent(e.data);
-  es.onerror=()=>setStatus('','reconnecting');
+    html += '<div class="' + cls + '">'
+          + '<div class="chip-diamond"><div class="chip-svg-wrap">' + DART_SVG + '</div></div>'
+          + '<div class="chip-text">'
+          + '<span class="chip-multiplier">' + esc(word) + '</span>'
+          + '<span class="chip-number">' + esc(num) + '</span>'
+          + '</div></div>';
+  }
+  return html + '</div>';
 }
 
-if(CFG.demo){
-  setStatus('demo','demo');
-  const RINGS=['S','S','SI','T','T','T','D','BULL','DBULL','MISS'];
-  setInterval(()=>{
-    if(live.length>=CFG.maxDarts){ clearBoard(); return; }
-    const ring=RINGS[Math.floor(Math.random()*RINGS.length)];
-    const seg=SEG[Math.floor(Math.random()*20)];
-    window.dartOverlay.throwDart(
-      ring==='BULL'?{segment:25,ring:'BULL'}:
-      ring==='DBULL'?{segment:25,ring:'DBULL'}:
-      ring==='MISS'?{segment:seg,ring:'MISS'}:{segment:seg,ring});
-  },1500);
-} else if(CFG.ws){ connectWS(CFG.ws); }
-  else if(CFG.sse){ connectSSE(CFG.sse); }
-  else { setStatus('','no source'); }
+function renderTurnBlock(state, boxesHtml, total, unit) {
+  const t = turnDarts(state);
+  const label = t.stale && t.name
+    ? 'Last turn &#183; ' + esc(t.name)
+    : 'This turn';
+  return '<div class="ov-turn' + (t.stale ? ' stale' : '') + '">'
+       + '<div class="ov-label">' + label + '</div>'
+       + boxesHtml
+       + '<div class="ov-total">' + unit + ' <b>' + total + '</b></div>'
+       + '</div>';
+}
+
+function renderX01(data, landed) {
+  const s = data.state;
+  let html = '<div class="ov-head"><div class="ov-title">' + (s.startScore || '') + '</div>'
+           + '<div class="ov-sub">'
+           + (s.doubleIn ? 'Double in &#183; ' : '')
+           + (s.doubleOut ? 'Double out' : 'Straight out')
+           + '</div></div>';
+
+  html += '<div class="ov-players">';
+  s.players.forEach((p, i) => {
+    const active = i === s.currentPlayerIndex && s.phase !== 'won';
+    html += '<div class="ov-player' + (active ? ' active' : '') + '" style="' + colorVars(p.name, i) + '">'
+          + '<span class="nm">' + esc(p.name) + '</span>'
+          + (active && outHint(p.score, s.doubleOut) ? '<span class="out">Out shot</span>' : '')
+          + '<span class="sc">' + p.score + '</span>'
+          + '</div>';
+  });
+  html += '</div>';
+
+  const t = turnDarts(s);
+  const total = t.darts.reduce((sum, d) => sum + (d.counted ? d.segment.score : 0), 0);
+  return html + renderTurnBlock(s, renderDartBoxes(s, landed), total, 'Turn total');
+}
+
+function renderCricket(data, landed) {
+  const s = data.state;
+  const cutthroat = data.type === 'GameCutthroatCricket';
+  const round = Math.floor((s.totalTurns || 0) / s.players.length) + 1;
+
+  let html = '<div class="ov-head"><div class="ov-title">'
+           + (cutthroat ? 'Cutthroat' : 'Cricket') + '</div>'
+           + '<div class="ov-sub">Round ' + round + '</div></div>';
+
+  html += '<table class="ckt-marks"><thead><tr><th></th>';
+  CRICKET_NUMBERS.forEach(n => { html += '<th>' + (n === 25 ? 'B' : n) + '</th>'; });
+  html += '<th>PTS</th></tr></thead><tbody>';
+  s.players.forEach((p, i) => {
+    const active = i === s.currentPlayerIndex && s.phase !== 'won';
+    html += '<tr class="pl' + (active ? ' active' : '') + '" style="' + colorVars(p.name, i) + '">'
+          + '<td class="nm">' + esc(p.name) + '</td>';
+    CRICKET_NUMBERS.forEach(n => {
+      const m = p.marks[n] || 0;
+      html += '<td class="mk' + (m >= 3 ? ' closed' : '') + '">' + marksDisplay(m) + '</td>';
+    });
+    html += '<td class="pt">' + p.score + '</td></tr>';
+  });
+  html += '</tbody></table>';
+
+  const t = turnDarts(s);
+  const total = t.darts.reduce((sum, d) => sum + (d.pointsScored || 0), 0);
+  return html + renderTurnBlock(s, renderCricketChips(s, landed), total, cutthroat ? 'Dealt' : 'Points');
+}
+
+// The banner lives outside the rebuilt board so its flash isn't restarted by
+// every dart — only by an actual change of thrower.
+let prevNowKey = null;
+function renderNow(data) {
+  const now = document.getElementById('now');
+  const s = data.state;
+  const won = s.phase === 'won' && s.winner != null;
+  const idx = won ? s.winner : s.currentPlayerIndex;
+  const p   = s.players[idx];
+  if (!p) { now.innerHTML = ''; prevNowKey = null; return; }
+
+  const key = (won ? 'win:' : 'throw:') + idx + ':' + p.name;
+  if (key === prevNowKey) return;
+  prevNowKey = key;
+
+  now.innerHTML = '<div class="ov-now' + (won ? ' win' : ' flash') + '" style="'
+    + colorVars(p.name, idx) + '">'
+    + '<span class="lbl">' + (won ? 'Winner' : 'Now throwing') + '</span>'
+    + '<span class="who">' + esc(p.name) + '</span>'
+    + '</div>';
+}
+
+function render(data) {
+  const root = document.getElementById('root');
+  if (!data || !data.active) {
+    root.innerHTML = '';
+    prevNowKey = null;
+    prevDartKeys = [];
+    return;
+  }
+  if (!document.getElementById('board')) {
+    root.innerHTML = '<div id="board"></div><div id="now"></div>';
+  }
+  const s = data.state;
+  const t = turnDarts(s);
+  const landed = landedFlags(t.darts, t.stale);
+  document.getElementById('board').innerHTML =
+    data.type === 'Game01' ? renderX01(data, landed) : renderCricket(data, landed);
+  renderNow(data);
+}
+
+// EventSource reconnects on its own if the server restarts
+const stream = new EventSource('/api/live/stream');
+stream.onmessage = e => {
+  try { render(JSON.parse(e.data)); } catch (err) { /* ignore a malformed frame */ }
+};
 </script>
 </body>
 </html>

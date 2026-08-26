@@ -49,6 +49,30 @@ recommending a restart, diff what is about to go live and verify the overlay rou
 still resolve (run the real `server.js` on a spare port and curl each route's
 `<title>`; it self-generates a cert when `certs/` is absent).
 
+### 0.6 `dartboard-overlay.html` is a deliberate shim - do NOT "restore" it
+
+`dartboard-overlay.html` currently contains the **column scoreboard**, not the
+dartboard. This is intentional and load-bearing.
+
+The running service uses an older `server.js` whose route table sends that file for
+`/overlay.html`, which is the URL OBS source "Browser" (480x1080) points at. Putting
+the scoreboard in that file is what makes the scoreboard work **without restarting the
+service**. The real dartboard page is `dartboard-overlay.real.html`; OBS source
+"Browser 2" loads its own copy from `Downloads` over `file://`.
+
+`git checkout -- dartboard-overlay.html` puts a dartboard back in BOTH OBS sources.
+Do not do it while the current service process is running.
+
+**Cleanup - only after `Restart-Service dartslive-scorer`:**
+
+1. `cp dartboard-overlay.real.html dartboard-overlay.html`
+2. Repoint OBS "Browser 2" to `http://127.0.0.1:3181/overlay?ws=ws://127.0.0.1:3181/overlay/ws`
+3. Delete the `Downloads` copy of `overlay.html`
+4. Delete `dartboard-overlay.real.html` and this section
+
+After the restart the committed route split takes over and each overlay has its own
+URL again (see 0.3). Nothing is broken until then - this is tidy-up, not a fault.
+
 ### 0.5 Scope discipline
 
 If asked for a CSS tweak, change CSS. Do not restart services, repoint OBS sources,
