@@ -188,3 +188,14 @@ docker compose up
    agent-added lines LF), so whole-file text rewrites corrupt the diff - splice by line index. And
    `server.js` auto-generates a self-signed cert when `certs/` is missing, so it runs fine from a
    scratch copy for testing.
+ * [2026-08-26] [Claude Opus 5] - Session close-out. Fixed live scoring (board header is 0xA1,
+   not 0xA2 - every throw was being dropped silently); froze ble.js/scorer.js behind a pre-commit
+   hook; added the first tests this repo has had (`npm test`: frame decode + overlay mapping, both
+   driven by real captured frames). Wired index.html to drive the dartboard overlay via
+   POST /api/overlay/event - the relay existed server-side but nothing ever called it, so
+   OBS \"Browser 2\" sat connected and idle. Verified end to end on a spare port: throws render at
+   distinct board positions, clear wipes them. Made the dartboard-overlay.html shim explicit
+   (see 0.6). Both OBS sources and live scoring confirmed working by the user.
+   Lesson worth keeping: static files are browser-cached, so land front-end changes TOGETHER -
+   fixing ble.js, telling the user to reload, then adding index.html changes cost a second reload
+   and a lot of the user's patience.
