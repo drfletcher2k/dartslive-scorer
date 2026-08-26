@@ -62,3 +62,38 @@ docker compose up
  * [2026-08-20] [Claude Opus 5] - Reworked `overlay.html` from a lower-third into a full-height column that sits beside the camera rather than over it: thrown darts now use the real board's `.dart-box` / `.cricket-dart-chip` styling copied from `style.css` (TRIPLE/20/60 boxes, diamond dart chips, next-slot pulse, landing animation), the finished turn is held on screen labelled LAST TURN until the next dart lands, and a NOW THROWING banner pinned to the bottom flashes on turn change (gold WINNER banner on checkout). Verified at 480x1080 with 3-player x01 and 4-player Cricket. Also set `SaveProjectors=true` in `%APPDATA%\obs-studio\user.ini` (backup `user.ini.bak-preclaude`) so OBS restores the fullscreen projector on launch — there is no projector CLI flag, verified against the installed `obs64.exe`.
  * [2026-08-26] [Codex GPT-5] - Added a dedicated dartboard overlay relay: `server.js` now serves `dartboard-overlay.html` at `/overlay` on loopback-only HTTP `127.0.0.1:3181`, exposes `/overlay/ws` plus `/api/overlay/event|state`, and logs throw-to-WebSocket relay deltas. `index.html` now posts canonical throw events before scoring logic, keeps the overlay state through the remove-darts lockout, and emits clear/state syncs on turn/setup transitions. Verified on an isolated side-port copy (`4180/4181`) because this non-elevated shell could not restart the live `dartslive-scorer` Windows service; confirmed `state` on connect, canonical `throw`/`clear` messages, and a 22 ms relay delta via local Node client. No automated test suite exists.
  * [2026-08-02] [Audit-Agent] - Ran security/runtime audit: confirmed `.env`/certs never committed (working tree + full git history), correlated the NSSM-hosted `dartslive-scorer` service with the process on ports 3180/3181, reviewed gitignored dirs. No issues found; see Section 6.
+ * [2026-08-26] [Claude Opus 5] - `overlay.html` (the 480x1080 OBS column): cricket/cutthroat
+   throw chips now read on ONE line (`SINGLE 11`) instead of stacking word over number, at
+   roughly double the old size (number 2.4rem -> 4.56rem, word 2.2rem -> 3.56rem at 480px wide).
+   `.chip-text` became a baseline-aligned row and `.ckt-chip` is now a `container-type: size`
+   query container, so the two font sizes are `min(<n>cqh, <n>cqw)` and track the chip instead of
+   being fixed. The cqw term is the binding one and is set from measured Barlow Condensed metrics
+   so the widest possible throw, DOUBLE BULL, still fits the line. Column grew 13rem -> 17rem and
+   the dart diamond shrank 4.2rem -> 3.1rem (it was overflowing its chip and being clipped) to buy
+   that width back. Added `min-height: 0` to `.ov-turn` so a tall marks table now squeezes the
+   chips (whose text follows, being cqh-based) instead of the board spilling over the NOW THROWING
+   banner - that spill was pre-existing at 8 players and is now gone. Also fixed a separate
+   pre-existing bug in the x01 `.dart-box`: `BULL` rendered 9.28rem wide in a 7.66rem box and was
+   clipped, so `renderDartBoxes()` now tags long numbers `.long-num` and drops them to 3.4rem.
+   Verified by serving the real file with a fake SSE feed on port 4185 and measuring layout in a
+   headless Chromium at the true 480x1080 source size - 2/4/8-player cricket, cutthroat, x01,
+   worst-case DOUBLE BULL: one line, no clipping, no overflow, no console errors. Note that
+   measuring `getBoundingClientRect()` on a chip lies while `.dart-landed` is on it - the
+   `dart-pop` keyframe holds `scale(0.35)` when the page is not compositing; use `offsetWidth`.
+   Pre-change copy kept at `overlay.html.bak-preclaude` (the file is untracked in git, so that
+   backup is the only rollback path). Still no automated test suite.
+ * [2026-08-26] [Claude Opus 5] - Config, not code: repointed both OBS browser sources in
+   `%APPDATA%\obs-studio\basic\scenes\Untitled.json` to loopback (backup
+   `Untitled.json.bak-preclaude`). "Browser" 480x1080 `http://192.168.1.199:3181/overlay.html` ->
+   `http://127.0.0.1:3181/overlay.html`; "Browser 2" 1080x1080
+   `file:///C:/Users/danfl/Downloads/overlay.html?ws=...` -> `http://127.0.0.1:3181/overlay?ws=...`.
+   Reason: the running service is an OLDER `server.js` than the on-disk one - probing 3181 from
+   another LAN machine returned 200 for `/overlay.html` but 301 to https:3180 for `/overlay` and
+   `/dartboard-overlay.html`, and the on-disk build binds 3181 to `127.0.0.1` only. So the LAN URL
+   would have died at the next restart, and `/overlay` does not exist until one happens. Loopback
+   works against both builds (OBS runs on the same box). **Browser 2 stays blank until
+   `Restart-Service dartslive-scorer` is run elevated on the kitchen PC** - that restart is also
+   when the Codex session's untested server.js work goes live, so verify rather than assume.
+   `Downloads\overlay.html` deliberately NOT deleted yet; it is the fallback until Browser 2 is
+   confirmed. OBS must be closed when editing the scene JSON or it rewrites the file on exit -
+   check the newest `%APPDATA%\obs-studio\logs\` file ends with `Number of memory leaks:`.
