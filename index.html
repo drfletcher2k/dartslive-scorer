@@ -773,13 +773,13 @@ function _showTurnSummaryOverlay(data, ms) {
           chip.classList.add('scored');
           labelText += '  ' + (data.isCutthroat ? 'DEALT +' : '+') + d.pointsScored;
         } else {
-          chip.classList.add('filled');
+          chip.classList.add('filled', dartVerdictClass(d, { cricket: true }));
         }
       } else {
         if (d.bust)       chip.classList.add('bust-dart');
         else if (d.win)   chip.classList.add('win-dart');
         else if (d.counted) {
-          chip.classList.add('filled');
+          chip.classList.add('filled', dartVerdictClass(d));
           labelText += '  +' + d.segment.score;
         }
       }
@@ -1048,6 +1048,31 @@ function overlayValueCricket(result, marksBefore) {
   if (!result || !result.valid || result.number == null) return 'none';
   if (result.pointsScored > 0) return 'scored';
   return (marksBefore != null && marksBefore < 3) ? 'scored' : 'none';
+}
+
+// The scorer pushes the dart into currentTurn and may immediately roll that turn
+// into history if it was the third. Tag whichever one now holds it, so the
+// scoreboard and the column overlay can colour the chip the same way the
+// dartboard colours the bed. Cosmetic: must never be able to break scoring.
+function tagDartVerdict(state, verdict) {
+  try {
+    const live = state.currentTurn && state.currentTurn.darts;
+    if (live && live.length) { live[live.length - 1].verdict = verdict; return; }
+    const done = state.history && state.history[0] && state.history[0].darts;
+    if (done && done.length) done[done.length - 1].verdict = verdict;
+  } catch (err) { /* cosmetic only */ }
+}
+
+// Chip text colour. Prefers the verdict stashed at throw time - in cricket "a
+// mark you still needed" cannot be recovered afterwards, because the marks have
+// already moved - and falls back to what the dart record alone can prove, so
+// turns saved before verdicts existed still colour sensibly.
+function dartVerdictClass(dart, opts) {
+  if (dart.verdict === 'scored') return 'scored-dart';
+  if (dart.verdict === 'none')   return 'dead-dart';
+  const worth = (opts && opts.cricket) ? dart.pointsScored > 0
+                                       : !!(dart.segment && dart.segment.score > 0);
+  return worth ? 'scored-dart' : 'dead-dart';
 }
 
 // Must be called before throwDart(). Returns null when the number is not one
@@ -1421,7 +1446,7 @@ function updateDartBoxes() {
         box.classList.add('skipped-dart');
         ptsEl.textContent = '0';
       } else {
-        box.classList.add('filled');
+        box.classList.add('filled', dartVerdictClass(dart));
         ptsEl.textContent = scoreDisplay;
       }
     } else {
@@ -1632,7 +1657,7 @@ function updateCricketSide() {
       if (dart.pointsScored > 0) {
         chip.classList.add('scored');
       } else {
-        chip.classList.add('filled');
+        chip.classList.add('filled', dartVerdictClass(dart, { cricket: true }));
       }
     } else {
       multEl.textContent = '—';
@@ -1687,8 +1712,10 @@ function handleDart(segment, bypassGuards = false) {
   if (app.game instanceof Game01) {
     const prevPlayerIdx = app.game.state.currentPlayerIndex;
     const result = app.game.throwDart(segment);
-    pushOverlayThrow(segment, overlayValue01(result, segment));
+    const verdict = overlayValue01(result, segment);
+    pushOverlayThrow(segment, verdict);
     const s = app.game.state;
+    tagDartVerdict(s, verdict);
 
     // Start lockout before rendering so the turn announcement is suppressed
     if (s.phase !== 'won' && s.currentPlayerIndex !== prevPlayerIdx) {
@@ -1739,8 +1766,10 @@ function handleDart(segment, bypassGuards = false) {
     const prevPlayerIdx = app.game.state.currentPlayerIndex;
     const marksBefore = cricketMarksBefore(segment);   // throwDart() mutates these
     const result = app.game.throwDart(segment);
-    pushOverlayThrow(segment, overlayValueCricket(result, marksBefore));
+    const verdict = overlayValueCricket(result, marksBefore);
+    pushOverlayThrow(segment, verdict);
     const s = app.game.state;
+    tagDartVerdict(s, verdict);
 
     if (s.phase !== 'won' && s.currentPlayerIndex !== prevPlayerIdx) {
       const lastEntry = s.history[0];

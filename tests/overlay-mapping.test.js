@@ -96,5 +96,38 @@ for (const [name, result, marksBefore, want] of vCkt) {
   console.log(`${got === want ? 'PASS' : 'FAIL'}  cricket: ${name} -> ${got}`);
 }
 
+// ---------------------------------------------------------------------------
+// The chip colour rule is DUPLICATED: dartVerdictClass() in index.html drives
+// the scorer, verdictCls() in overlay.html drives the OBS column scoreboard.
+// AGENTS.md Section 2 flags that duplication as a standing hazard, so assert
+// the two agree on every case rather than trusting anyone to update both.
+// ---------------------------------------------------------------------------
+const overlayHtml = fs.readFileSync(path.join(root, 'overlay.html'), 'utf8');
+const grabFrom = (src, re, what) => {
+  const m = src.match(re);
+  if (!m) { console.error(`FAIL  could not find ${what}`); process.exit(1); }
+  return m[0];
+};
+eval(grabFrom(html, /function dartVerdictClass\([\s\S]*?\n\}/, 'dartVerdictClass() in index.html') +
+     '\n' + grabFrom(overlayHtml, /function verdictCls\([\s\S]*?\n\}/, 'verdictCls() in overlay.html') +
+     '\n;Object.assign(globalThis, {dartVerdictClass, verdictCls});');
+
+const seg = score => ({ label: 'X', score });
+const chipCases = [
+  ['stashed scored wins',         { verdict: 'scored', segment: seg(0),  pointsScored: 0  }, false, 'scored-dart'],
+  ['stashed none wins',           { verdict: 'none',   segment: seg(60), pointsScored: 60 }, false, 'dead-dart'  ],
+  ['x01 fallback: scoring dart',  { segment: seg(60) },                                      false, 'scored-dart'],
+  ['x01 fallback: a miss',        { segment: seg(0) },                                       false, 'dead-dart'  ],
+  ['cricket fallback: points',    { segment: seg(60), pointsScored: 60 },                    true,  'scored-dart'],
+  ['cricket fallback: no points', { segment: seg(7),  pointsScored: 0 },                     true,  'dead-dart'  ],
+];
+for (const [name, dart, cricket, want] of chipCases) {
+  const a = dartVerdictClass(dart, cricket ? { cricket: true } : undefined);
+  const b = verdictCls(dart, cricket);
+  const okCase = a === want && b === want;
+  if (!okCase) bad++;
+  console.log(`${okCase ? 'PASS' : 'FAIL'}  chip colour, ${name}: scorer=${a} overlay=${b} want=${want}`);
+}
+
 console.log(bad === 0 ? '\nALL PASS' : `\n${bad} FAILURE(S)`);
 process.exit(bad ? 1 : 0);

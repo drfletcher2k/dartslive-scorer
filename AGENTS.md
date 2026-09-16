@@ -431,3 +431,43 @@ docker compose up
    a bogus verdict is dropped, the 164-byte state frame is delivered intact and parses, both
    overlay routes unchanged. Scratch server stopped afterwards; live service never touched.
    `npm test` ALL PASS.
+ * [2026-09-16] [Claude Opus 5] - Carried the green/grey verdict through to the CHIP TEXT on both
+   the scorer (`style.css` + `index.html`) and the OBS column scoreboard (`overlay.html`), so the
+   dartboard, the scoreboard and the app all say the same thing about the same dart. Two new
+   classes, `.scored-dart` (var(--green)) and `.dead-dart` (var(--muted)), applied on top of the
+   existing `.filled`. Used each surface's OWN palette rather than the dartboard's hex values -
+   both already define --green and --muted. Bust stays red and win stays gold: they are louder,
+   rarer signals and would have been lost. Cricket's existing `.scored` class (points scored, green
+   border + glow) is untouched, which gives a nice gradation - points get the full treatment, a
+   mark you merely needed gets green text only.
+   The interesting part is where the verdict comes from. x01 can be derived at render time
+   (`counted && segment.score > 0`), but cricket CANNOT: "a mark the player still needed" depends on
+   marks BEFORE the dart, and by render time the marks have already moved. So `tagDartVerdict()`
+   stashes the verdict onto the dart record right after `throwDart()`. It has to look in two places
+   - the scorer pushes the dart into `currentTurn` and then may immediately roll that turn into
+   `history` if it was the third - so it tags `currentTurn.darts` if non-empty, else `history[0]`.
+   This rides to the column overlay for free, because `pushLive()` ships `g.state` wholesale.
+   `dartVerdictClass()` prefers the stashed verdict and falls back to what the dart record alone can
+   prove, so games restored from localStorage that predate this still colour sensibly.
+   The rule is DUPLICATED by necessity (`dartVerdictClass` in index.html, `verdictCls` in
+   overlay.html - Section 2's standing hazard), so `npm test` now extracts BOTH and asserts they
+   agree on a six-case matrix. That is the only real defence against the two drifting.
+   TRAP, and it burned two failed patches: the Bash tool's heredocs HALVE BACKSLASHES even with a
+   quoted delimiter (`<<'PY'`), so a Python patch script containing regex escapes or `\n` literals
+   arrives corrupted - `'\nALL PASS'` became a real newline and the anchor silently stopped
+   matching. Write such fragments with the Write tool and have Python read them from disk instead.
+   Related: `index.html` is now MIXED CRLF/LF like server.js, because Edit-tool insertions land as
+   LF among original CRLF lines. Match with a regex joined on `\r?\n` and re-emit using whichever
+   ending the match actually used, or the replace silently finds nothing.
+   NO RESTART NEEDED for this one - index.html, style.css and overlay.html are all static files
+   served from disk, so an OBS source refresh plus Ctrl+Shift+R on the scorer is enough. (The
+   server.js verdict-relay fix from the entry above DOES still need one.)
+   Verified: `npm test` 45 assertions ALL PASS; the real `overlay.html` render()ed headlessly with
+   an /api/live-shaped payload for BOTH cricket and x01, screenshotted at the true 480x1080, and
+   diffed against the same payload rendered by HEAD's overlay.html to prove zero layout change;
+   and the REAL index.html driven end to end in headless Chrome - construct GameCricket, throw S7
+   then T20, screenshot - showing SINGLE 7 muted and TRIPLE 20 green with no console errors.
+   Two harness notes for next time: the overlay dispatches on `data.type === 'Game01'` (the value
+   `toJSON()` emits), not 'x01' - get that wrong and you get the documented SILENT BLANK render;
+   and `startGame()` reads player names out of the setup-screen DOM, so a harness must build
+   `new GameCricket({players})` directly and run after `load`, or the app's own init re-shows setup.

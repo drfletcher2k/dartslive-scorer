@@ -191,6 +191,12 @@
   .dart-box.win-dart .dart-number,
   .dart-box.win-dart .dart-pts { color: var(--yellow); }
   .dart-box.skipped-dart { border-style: solid; border-color: var(--muted); opacity: 0.5; }
+  /* throw value - mirrors .scored-dart / .dead-dart in style.css. Green when the
+     throw was worth something, grey when it was not. Must stay after .filled. */
+  .dart-box.scored-dart .dart-multiplier,
+  .dart-box.scored-dart .dart-number { color: var(--green); }
+  .dart-box.dead-dart   .dart-multiplier,
+  .dart-box.dead-dart   .dart-number { color: var(--muted); }
   .dart-box.next-slot {
     border-style: solid;
     border-color: var(--accent);
@@ -275,6 +281,11 @@
   .ckt-chip.scored .chip-multiplier { color: var(--green); opacity: 0.8; }
   .ckt-chip.scored .chip-number { color: var(--green); }
   .ckt-chip.scored .chip-diamond { opacity: 1; }
+  /* throw value - mirrors .scored-dart / .dead-dart in style.css */
+  .ckt-chip.scored-dart .chip-multiplier,
+  .ckt-chip.scored-dart .chip-number { color: var(--green); }
+  .ckt-chip.dead-dart   .chip-multiplier,
+  .ckt-chip.dead-dart   .chip-number { color: var(--muted); }
   .ckt-chip.win-dart {
     border-style: solid;
     border-color: var(--yellow);
@@ -498,7 +509,7 @@ function renderDartBoxes(state, landed) {
       if (d.bust)             cls += ' bust-dart';
       else if (d.win)         cls += ' win-dart';
       else if (!d.counted)  { cls += ' skipped-dart'; pts = '0'; }
-      else                    cls += ' filled';
+      else                    cls += ' filled ' + verdictCls(d, false);
       if (num.length > 2) cls += ' long-num';
       if (landed[i]) cls += ' dart-landed';
     } else {
@@ -512,6 +523,16 @@ function renderDartBoxes(state, landed) {
           + '</div>';
   }
   return html + '</div>';
+}
+
+// Mirrors dartVerdictClass() in index.html. The verdict is stashed on the dart
+// at throw time and rides here inside the live state; the fallback covers turns
+// that predate it, and any producer that does not send one.
+function verdictCls(d, cricket) {
+  if (d.verdict === 'scored') return 'scored-dart';
+  if (d.verdict === 'none')   return 'dead-dart';
+  const worth = cricket ? d.pointsScored > 0 : !!(d.segment && d.segment.score > 0);
+  return worth ? 'scored-dart' : 'dead-dart';
 }
 
 function renderCricketChips(state, landed) {
@@ -528,7 +549,7 @@ function renderCricketChips(state, landed) {
       num  = p.num;
       if (d.win)                  cls += ' win-dart';
       else if (d.pointsScored > 0) cls += ' scored';
-      else                         cls += ' filled';
+      else                         cls += ' filled ' + verdictCls(d, true);
       if (landed[i]) cls += ' dart-landed';
     } else if (live && i === state.currentTurn.dartCount && state.phase !== 'won') {
       cls += ' next-slot';

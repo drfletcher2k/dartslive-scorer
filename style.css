@@ -823,6 +823,18 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   opacity: 0.5;
 }
 
+/* ---- Throw value ----
+   Mirrors the dartboard overlay's scheme: GREEN when the throw was worth
+   something (points, or a mark the player still needed) and GREY when it was
+   worth nothing, so the scorer, the column scoreboard and the dartboard all
+   say the same thing about the same dart. Bust and win keep their own louder
+   colours and are handled above. Same specificity as the .filled rules these
+   override, so they must stay AFTER them. */
+.dart-box.scored-dart .dart-multiplier,
+.dart-box.scored-dart .dart-number { color: var(--green); }
+.dart-box.dead-dart   .dart-multiplier,
+.dart-box.dead-dart   .dart-number { color: var(--muted); }
+
 /* ---- Turn Total ---- */
 .turn-total-line {
   font-family: var(--font-ui);
@@ -1238,6 +1250,18 @@ table.cricket-table {
 .cricket-dart-chip.scored .chip-multiplier  { color: var(--green); opacity: 0.8; font-size: clamp(28px, 5vw, 70px); }
 .cricket-dart-chip.scored .chip-number      { color: var(--green); }
 .cricket-dart-chip.scored .chip-dart-diamond { opacity: 1; }
+
+/* ---- Throw value ----
+   Mirrors the dartboard overlay's scheme: GREEN when the throw was worth
+   something (points, or a mark the player still needed) and GREY when it was
+   worth nothing, so the scorer, the column scoreboard and the dartboard all
+   say the same thing about the same dart. Bust and win keep their own louder
+   colours and are handled above. Same specificity as the .filled rules these
+   override, so they must stay AFTER them. */
+.cricket-dart-chip.scored-dart .chip-multiplier,
+.cricket-dart-chip.scored-dart .chip-number { color: var(--green); }
+.cricket-dart-chip.dead-dart   .chip-multiplier,
+.cricket-dart-chip.dead-dart   .chip-number { color: var(--muted); }
 
 .cricket-dart-chip.bust-dart {
   border-style: solid;
