@@ -110,21 +110,43 @@ function normaliseOverlayRing(value) {
   return 'S';
 }
 
+// 'scored' | 'none' | undefined - whether the throw was worth anything. The
+// overlay colours the bed green or grey with it. Anything else is dropped, so a
+// malformed value leaves the bed neutral rather than propagating.
+function normaliseOverlayVerdict(value) {
+  return (value === 'scored' || value === 'none') ? value : undefined;
+}
+
 function normaliseOverlayDart(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const segment = Number.parseInt(raw.segment, 10);
   const ring = normaliseOverlayRing(raw.ring);
-  if (ring === 'BULL' || ring === 'DBULL') return { segment: 25, ring };
-  if (ring === 'MISS') return { segment: Number.isFinite(segment) ? segment : 0, ring };
+  // NB: this is a WHITELIST - a field not named here never reaches the overlay.
+  // That is exactly what silently swallowed 'verdict' when it was first added.
+  const verdict = normaliseOverlayVerdict(raw.verdict);
+  if (ring === 'BULL' || ring === 'DBULL') return { segment: 25, ring, verdict };
+  if (ring === 'MISS') return { segment: Number.isFinite(segment) ? segment : 0, ring, verdict };
   if (!Number.isFinite(segment) || segment < 1 || segment > 20) return null;
-  return { segment, ring };
+  return { segment, ring, verdict };
 }
 
 function overlayWsFrame(payload) {
   const body = Buffer.from(payload);
   const length = body.length;
-  if (length >= 126) throw new Error('overlay frame too large');
-  return Buffer.concat([Buffer.from([0x81, length]), body]);
+  // Server->client frames are never masked. Under 126 bytes the length rides in
+  // the second byte; 126..65535 put 126 there and follow with a 16-bit big-endian
+  // length. This used to throw above 125, which was survivable only while a dart
+  // was two fields - a 3-dart 'state' sync carrying verdicts is about 166 bytes
+  // and would have taken the whole state broadcast down.
+  if (length < 126) return Buffer.concat([Buffer.from([0x81, length]), body]);
+  if (length < 65536) {
+    const header = Buffer.alloc(4);
+    header[0] = 0x81;
+    header[1] = 126;
+    header.writeUInt16BE(length, 2);
+    return Buffer.concat([header, body]);
+  }
+  throw new Error('overlay frame too large');
 }
 
 function overlayBroadcast(message, options = {}) {

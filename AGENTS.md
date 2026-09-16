@@ -402,3 +402,32 @@ docker compose up
    verdict truth tables for x01 and cricket. Demo mode (`?demo=1`) now emits random verdicts so the
    colours can be eyeballed without a board. Downloads copy updated for OBS "Browser 2"; refresh
    the source, no service restart.
+ * [2026-09-16] [Claude Opus 5] - "Still white after refreshing." Cause: the verdict never left the
+   server. `normaliseOverlayDart()` in `server.js` is a WHITELIST - it rebuilds each dart as
+   `{segment, ring}` and drops everything else - so `verdict` was thrown away in the relay even
+   though index.html sent it and the overlay understood it. **When adding a field to the overlay
+   protocol you must touch THREE files, not two: index.html (send), server.js (relay), and the
+   overlay (render).** I verified the first and third and assumed the middle one was a passthrough.
+   Fixed by carrying a validated verdict through `normaliseOverlayDart`; a value that is not
+   'scored'/'none' is dropped, so a malformed field leaves the bed neutral instead of propagating.
+   SECOND BUG found while fixing the first, and it would have been much worse: `overlayWsFrame()`
+   threw outright above 125 bytes. That was survivable only while a dart was two fields. A 3-dart
+   `state` sync carrying verdicts measures 164 bytes, so the state broadcast - the message every
+   overlay gets ON CONNECT - would have started throwing the moment the relay fix landed, taking
+   the dartboard overlay down on every reconnect. The frame writer now does the standard
+   126/16-bit-big-endian extended length and only throws past 65535. Worth knowing: the old limit
+   left about 16 bytes of headroom, so this was already close to the edge before today.
+   REQUIRES `Restart-Service dartslive-scorer` - this is server-side. Section 0.4 diligence done
+   before saying so: the only uncommitted change going live is this one (server.js was otherwise
+   clean at HEAD), and the real file was run on 4180/4181 where both overlay routes still resolve -
+   `/overlay.html` -> column scoreboard, `/overlay` -> still the 0.6 shim, unchanged.
+   TRAP that cost a failed patch, and it contradicts what this file says: `server.js` really does
+   have MIXED line endings, but **`grep -c $'\r$'` in Git Bash reports every line as CRLF anyway**,
+   because the tools do text-mode translation. So does `sed`, and `cat -A` shows no `^M`. The only
+   thing here that tells the truth about line endings is Python with `newline=''`, or `od -c`. The
+   overlay-relay block is LF; the rest of the file is CRLF. Splice with Python and the diff stays
+   at 27 insertions / 5 deletions instead of rewriting all 306 lines.
+   Verified: 9 assertions against the REAL server.js on a spare port - verdict survives the relay,
+   a bogus verdict is dropped, the 164-byte state frame is delivered intact and parses, both
+   overlay routes unchanged. Scratch server stopped afterwards; live service never touched.
+   `npm test` ALL PASS.
