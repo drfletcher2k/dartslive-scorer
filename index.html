@@ -30,9 +30,13 @@
         <img src="logo.png" alt="The Fletchers" class="setup-logo-img" onerror="this.style.display='none'">
         <div id="cricket-leaderboard">
           <div class="lb-title">Cricket Leaderboard</div>
+          <div class="lb-eligibility">
+            Eligible: 10+ games &middot; active within 90 days<br>
+            Rating: compared with a fair share of wins &middot; 1.0&times; is even
+          </div>
           <table class="lb-table">
             <thead>
-              <tr><th>#</th><th>Player</th><th>W</th><th>GP</th><th>Rating</th></tr>
+              <tr><th>#</th><th>Player</th><th>W</th><th>GP</th><th>Win %</th><th>Rating</th></tr>
             </thead>
             <tbody id="lb-tbody"></tbody>
           </table>
@@ -40,6 +44,7 @@
           <div id="lowest-rounds-section" style="display:none">
             <div class="lb-title" style="margin-top:14px">Lowest Rounds To Victory</div>
             <div id="lowest-rounds-content" class="lowest-rounds-row"></div>
+            <div id="lowest-rounds-dates" class="lowest-rounds-dates"></div>
           </div>
         </div>
       </div>
@@ -59,10 +64,10 @@
           <div class="setup-section-label">Game Type</div>
           <div class="game-type-row">
             <button class="game-type-btn" data-type="301">301</button>
-            <button class="game-type-btn active" data-type="501">501</button>
+            <button class="game-type-btn" data-type="501">501</button>
             <button class="game-type-btn" data-type="701">701</button>
             <button class="game-type-btn" data-type="Cricket">Cricket</button>
-            <button class="game-type-btn" data-type="Cutthroat">Cutthroat</button>
+            <button class="game-type-btn active" data-type="Cutthroat">Cutthroat</button>
           </div>
         </div>
 
@@ -433,7 +438,7 @@ function getPlayerColor(name, fallbackIdx) {
 const app = {
   ble: null,
   game: null,
-  gameType: '501',
+  gameType: 'Cutthroat',
   players: ['Dan', 'Albie'],
   doubleIn: false,
   doubleOut: true,
@@ -448,6 +453,29 @@ const app = {
 
 const LS_KEY          = 'dartslive-scorer-game';
 const LS_HISTORY_KEY  = 'dartslive-cricket-history';
+const LS_CUSTOM_PLAYERS_KEY = 'dartslive-custom-players';
+
+function getCustomPlayerNames() {
+  try {
+    const names = JSON.parse(localStorage.getItem(LS_CUSTOM_PLAYERS_KEY) || '[]');
+    return Array.isArray(names) ? names : [];
+  } catch (e) { return []; }
+}
+
+function rememberCustomPlayerName(name) {
+  name = String(name || '').trim();
+  if (!name || PREDEFINED_PLAYERS.includes(name)) return false;
+
+  const names = getCustomPlayerNames();
+  if (names.some(existing => existing.toLowerCase() === name.toLowerCase())) return false;
+  names.push(name);
+  try { localStorage.setItem(LS_CUSTOM_PLAYERS_KEY, JSON.stringify(names)); } catch (e) {}
+  return true;
+}
+
+function rememberCustomPlayerNames(names) {
+  return names.reduce((changed, name) => rememberCustomPlayerName(name) || changed, false);
+}
 
 // ---------------------------------------------------------------------------
 // Board lockout — post-turn "remove darts" window
@@ -919,13 +947,45 @@ function notifyLed(event) {
 // overlay (and any spectator) can follow along. Fire-and-forget; no-op when
 // there's no server backing this page.
 // ---------------------------------------------------------------------------
+// Feed health. postLive/postOverlay are deliberately fire-and-forget, so a page
+// whose pushes are ALL failing still scores perfectly and looks completely
+// healthy - the OBS overlay just goes silently stale. Surface that instead.
+let feedFailures = 0;
+
+function setFeedWarning(show) {
+  try {
+    let el = document.getElementById('feed-warn');
+    if (!el) {
+      if (!show) return;
+      el = document.createElement('div');
+      el.id = 'feed-warn';
+      el.textContent = 'OVERLAY FEED OFFLINE - hard refresh (Ctrl+Shift+R)';
+      el.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;' +
+        'background:#b3261e;color:#fff;text-align:center;padding:6px 10px;' +
+        'font:600 14px/1.6 system-ui,sans-serif;letter-spacing:.04em';
+      document.body.appendChild(el);
+    }
+    el.style.display = show ? 'block' : 'none';
+  } catch (err) { /* never let the warning break scoring */ }
+}
+
+// fetch() rejects only on a NETWORK failure - exactly the case that used to be
+// invisible: page open, server unreachable, scoring completely unaffected.
+function noteFeedResult(ok) {
+  try {
+    if (ok) { feedFailures = 0; setFeedWarning(false); return; }
+    feedFailures++;
+    if (feedFailures >= 2) setFeedWarning(true);
+  } catch (err) { /* ignore */ }
+}
+
 function postLive(payload) {
   if (!USE_API) return;
   fetch('/api/live', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-  }).catch(() => {});
+  }).then(() => noteFeedResult(true)).catch(() => noteFeedResult(false));
 }
 
 function pushLive() {
@@ -952,14 +1012,18 @@ function postOverlay(body) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).catch(() => {});
+    }).then(() => noteFeedResult(true)).catch(() => noteFeedResult(false));
   } catch (err) { /* never let the overlay break scoring */ }
 }
 
 function pushOverlayThrow(segment) {
   try {
     if (!segment) return;
-    const ring = OVERLAY_RING_BY_ZONE[segment.zone] || 'S';
+    let ring = OVERLAY_RING_BY_ZONE[segment.zone] || 'S';
+    // 'SI' is the inner single (bull side of the treble). The board distinguishes
+    // it; without this every single was drawn in the outer band, up to most of the
+    // board radius from where the dart actually was.
+    if (ring === 'S' && segment.band === 'inner') ring = 'SI';
     const num  = (ring === 'BULL' || ring === 'DBULL') ? 25
                : (ring === 'MISS' ? 0 : segment.number);
     postOverlay({ type: 'throw', ring, segment: num, sourceTs: Date.now() });
@@ -1020,12 +1084,13 @@ function initSetupScreen() {
 function renderPlayerInputs() {
   const list = document.getElementById('player-list');
   list.innerHTML = '';
+  const playerOptions = PREDEFINED_PLAYERS.concat(getCustomPlayerNames());
 
   app.players.forEach((name, i) => {
-    const isManual = !PREDEFINED_PLAYERS.includes(name);
+    const isManual = !playerOptions.includes(name);
     const pc = getPlayerColor(name, i);
 
-    const optionsHtml = PREDEFINED_PLAYERS.map(n =>
+    const optionsHtml = playerOptions.map(n =>
       `<option value="${escHtml(n)}"${n === name ? ' selected' : ''}>${escHtml(n)}</option>`
     ).join('') + `<option value="__manual__"${isManual ? ' selected' : ''}>Manual Entry</option>`;
 
@@ -1068,7 +1133,9 @@ function renderPlayerInputs() {
   list.querySelectorAll('.player-name-manual').forEach(inp => {
     inp.addEventListener('input', () => {
       const idx = +inp.dataset.idx;
-      app.players[idx] = inp.value.trim() || ('Player ' + (idx + 1));
+      const name = inp.value.trim();
+      app.players[idx] = name || ('Player ' + (idx + 1));
+      if (name) rememberCustomPlayerName(name);
       const pc = getPlayerColor(app.players[idx], idx);
       const dot = inp.closest('.player-row').querySelector('.player-color-dot');
       dot.style.background = pc.color;
@@ -1990,42 +2057,62 @@ async function recordCricketResult(players, winner, rounds) {
 
 function computeLeaderboard(history) {
   const map = {};
+  const recentCutoff = Date.now() - (90 * 24 * 60 * 60 * 1000);
   history.forEach(game => {
     game.players.forEach(name => {
-      if (!map[name]) map[name] = { name, games: 0, wins: 0, expected: 0 };
+      if (!map[name]) map[name] = { name, games: 0, recentGames: 0, wins: 0, expected: 0 };
       map[name].games++;
+      if (game.ts >= recentCutoff) map[name].recentGames++;
       map[name].expected += 1 / game.fieldSize;
       if (name === game.winner) map[name].wins++;
     });
   });
   return Object.values(map)
-    .map(p => ({ ...p, ratio: p.expected > 0 ? p.wins / p.expected : 0 }))
+    .filter(p => p.games >= 10 && p.recentGames > 0)
+    .map(p => ({
+      ...p,
+      winPercentage: p.games > 0 ? (p.wins / p.games) * 100 : 0,
+      ratio: p.expected > 0 ? p.wins / p.expected : 0,
+    }))
     .sort((a, b) => b.ratio - a.ratio || b.wins - a.wins);
 }
 
 function renderLowestRounds(history) {
   const section = document.getElementById('lowest-rounds-section');
   const content = document.getElementById('lowest-rounds-content');
-  if (!section || !content) return;
+  const dates = document.getElementById('lowest-rounds-dates');
+  if (!section || !content || !dates) return;
 
-  const best = history
-    .filter(g => g.rounds != null)
-    .reduce((min, g) => (!min || g.rounds < min.rounds) ? g : min, null);
+  const completedGames = history.filter(g => g.rounds != null);
+  const best = completedGames.reduce((min, g) => (!min || g.rounds < min.rounds) ? g : min, null);
 
   if (!best) {
     section.style.display = 'none';
     return;
   }
 
+  const tiedGames = completedGames.filter(g => g.rounds === best.rounds);
+  const formatDate = ts => new Date(ts).toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric'
+  });
+  const winners = new Set(tiedGames.map(g => g.winner));
+  const occurrences = tiedGames.map(g => {
+    const date = formatDate(g.ts);
+    return winners.size > 1 ? `${g.winner} - ${date}` : date;
+  });
+
   section.style.display = '';
   const pc = getPlayerColor(best.winner, 0);
   content.innerHTML =
     `<span class="lr-name" style="color:${pc.color}">${escHtml(best.winner)}</span>` +
     `<span class="lr-count">${best.rounds}</span>`;
+  dates.textContent = `Achieved: ${[...new Set(occurrences)].join(' / ')}`;
 }
 
 async function renderLeaderboard() {
   const history = await loadCricketHistory();
+  const addedPlayerNames = rememberCustomPlayerNames(history.flatMap(game => game.players || []));
+  if (addedPlayerNames) renderPlayerInputs();
   const rows  = computeLeaderboard(history);
   const tbody = document.getElementById('lb-tbody');
   const empty = document.getElementById('lb-empty');
@@ -2038,7 +2125,9 @@ async function renderLeaderboard() {
     empty.style.display = '';
     empty.textContent = lastHistoryFetchFailed
       ? "Can't reach server — leaderboard unavailable"
-      : 'No games recorded yet';
+      : history.length
+        ? 'No eligible players yet — 10 games and one within 90 days required'
+        : 'No games recorded yet';
     empty.classList.toggle('lb-error', lastHistoryFetchFailed);
     return;
   }
@@ -2048,6 +2137,7 @@ async function renderLeaderboard() {
   rows.forEach((p, i) => {
     const tr   = document.createElement('tr');
     const pc   = getPlayerColor(p.name, i);
+    const winPercentageDisplay = p.winPercentage.toFixed(1) + '%';
     const ratioDisplay = p.ratio.toFixed(1) + '×';
     const cls  = p.ratio > 1.05 ? 'lb-ratio lb-pos' : p.ratio < 0.95 ? 'lb-ratio lb-neg' : 'lb-ratio';
     tr.innerHTML =
@@ -2055,6 +2145,7 @@ async function renderLeaderboard() {
       `<td class="lb-name" style="color:${pc.color}">${escHtml(p.name)}</td>` +
       `<td>${p.wins}</td>` +
       `<td>${p.games}</td>` +
+      `<td class="lb-win-pct">${winPercentageDisplay}</td>` +
       `<td class="${cls}">${ratioDisplay}</td>`;
     tbody.appendChild(tr);
   });

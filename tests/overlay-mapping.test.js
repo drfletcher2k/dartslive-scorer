@@ -22,7 +22,8 @@ eval(ringMap + '\n' + throwFn + '\n;globalThis.pushOverlayThrow = pushOverlayThr
 
 let bad = 0;
 const cases = [
-  { name: 'captured S16', raw: [161, 3, 16, 0, 0], ring: 'S',     segment: 16 },
+  { name: 'captured S16', raw: [161, 3, 16, 0, 0], ring: 'SI',    segment: 16 }, // inner single
+  { name: 'outer S16',    raw: [161, 3, 36, 0, 0], ring: 'S',     segment: 16 },
   { name: 'captured T11', raw: [161, 3, 71, 0, 0], ring: 'T',     segment: 11 },
   { name: 'double 20',    raw: [161, 3, 60, 0, 0], ring: 'D',     segment: 20 },
   { name: 'outer bull',   raw: [161, 3, 81, 0, 0], ring: 'BULL',  segment: 25 },

@@ -83,16 +83,21 @@ class DartsLiveBLE extends EventTarget {
     return DartsLiveBLE.decodeSegmentByte(bytes[2]);
   }
 
-  // Decode one segment byte into { number, multiplier, score, zone, label }.
+  // Decode one segment byte into { number, multiplier, score, zone, label, band }.
   //   number     — dartboard number (1–20, or 25 for bull)
   //   multiplier — 1 single | 2 double | 3 triple
   //   score      — points (number × multiplier)
   //   zone       — 'single' | 'double' | 'triple' | 'bull' | 'dbull' | 'miss'
   //   label      — display string e.g. 'T20', 'D1', 'S5', 'BULL', 'DBULL', 'MISS'
+  //   band       — singles ONLY: 'inner' (bull side of the treble) | 'outer'.
+  //                The board sends these as distinct bytes and they score the
+  //                same, so nothing above cares — but the dartboard overlay
+  //                needs it to draw the hit on the right side of the treble.
+  //                Additive field: zone/score/multiplier/label are unchanged.
   static decodeSegmentByte(b) {
     if (b === 0)    return { number: 0,    multiplier: 0, score: 0,        zone: 'miss',   label: 'MISS'       };
-    if (b <= 20)    return { number: b,    multiplier: 1, score: b,        zone: 'single', label: `S${b}`      };
-    if (b <= 40)    return { number: b-20, multiplier: 1, score: b-20,     zone: 'single', label: `S${b-20}`   };
+    if (b <= 20)    return { number: b,    multiplier: 1, score: b,        zone: 'single', label: `S${b}`,     band: 'inner' };
+    if (b <= 40)    return { number: b-20, multiplier: 1, score: b-20,     zone: 'single', label: `S${b-20}`,  band: 'outer' };
     if (b <= 60)    return { number: b-40, multiplier: 2, score: (b-40)*2, zone: 'double', label: `D${b-40}`   };
     if (b <= 80)    return { number: b-60, multiplier: 3, score: (b-60)*3, zone: 'triple', label: `T${b-60}`   };
     if (b === 0x51) return { number: 25,   multiplier: 1, score: 25,       zone: 'bull',   label: 'BULL'       };

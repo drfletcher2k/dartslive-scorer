@@ -53,50 +53,8 @@
   /* ---------- board ---------- */
   svg#board{position:absolute;inset:0;width:100%;height:100%;display:block}
 
-  /* ---------- darts ---------- */
-  #darts{position:absolute;inset:0;pointer-events:none}
-  /* viewBox is -120 -180 240 240, so the tip sits at 50% / 75% of the box.
-     Orientation is baked into the SVG (it depends on where on the board the
-     dart landed), so the CSS transform only ever scales. */
-  .dart{
-    position:absolute;width:24%;aspect-ratio:1;
-    transform-origin:50% 75%;
-    will-change:transform,opacity;
-    animation:thunk 120ms cubic-bezier(.2,1.7,.4,1) both;
-  }
-  .dart svg{width:100%;height:100%;display:block;overflow:visible}
-  @keyframes thunk{
-    from{opacity:0;transform:scale(1.5)}
-    to  {opacity:1;transform:scale(1)}
-  }
-  .dart.leaving{animation:pull 200ms ease-in forwards}
-  @keyframes pull{
-    from{opacity:1;transform:scale(1)}
-    to  {opacity:0;transform:scale(1.8)}
-  }
-
   /* ---------- fx layer ---------- */
   #fx{position:absolute;inset:0;pointer-events:none;overflow:visible}
-  .puff{
-    position:absolute;border-radius:50%;
-    will-change:transform,opacity;
-    animation:puff var(--dur) cubic-bezier(.15,.6,.3,1) forwards;
-  }
-  @keyframes puff{
-    0%  {opacity:.0;transform:translate(-50%,-50%) scale(.18)}
-    12% {opacity:.80}
-    100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(var(--sc))}
-  }
-  .shock{
-    position:absolute;border-radius:50%;border:2px solid var(--c);
-    box-shadow:0 0 14px var(--c), inset 0 0 10px var(--c);
-    transform:translate(-50%,-50%);
-    animation:shock 460ms cubic-bezier(.1,.7,.3,1) forwards;
-  }
-  @keyframes shock{
-    from{width:0;height:0;opacity:.95}
-    to  {width:16%;height:16%;opacity:0}
-  }
   .pop{
     position:absolute;transform:translate(-50%,-50%);
     font:800 clamp(16px,3.8vmin,50px)/1 "Segoe UI",system-ui,sans-serif;
@@ -157,7 +115,6 @@
     <div class="scan"></div><div class="vig"></div>
   </div>
   <svg id="board" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
-  <div id="darts"></div>
   <div id="fx"></div>
   <div id="big"></div>
   <div id="status"><span id="dot"></span><span id="stxt">offline</span></div>
@@ -167,8 +124,12 @@
 "use strict";
 /* ==================================================================
    Dartboard live overlay — DARTSLIVE-style soft-tip board.
-   Darts are placed the instant an event lands; there is no flight
-   animation, because a flight animation is latency you chose to add.
+   A hit is shown by pulsing the BED that was hit, not by drawing a dart.
+   The board reports a bed and never a coordinate, so a drawn dart has to
+   invent a position inside that bed — it looks precise while being made up.
+   The pulse shows exactly what is known and nothing more. Repeat hits on
+   one bed pulse faster. There is no flight animation, because a flight
+   animation is latency you chose to add.
    ================================================================== */
 
 const Q = new URLSearchParams(location.search);
@@ -179,9 +140,7 @@ const CFG = {
   labels:   Q.get('labels') !== '0',
   status:   Q.get('status') !== '0',
   env:      Q.get('env')    !== '0',     // tech backdrop; env=0 -> transparent
-  fx:       Q.get('fx')     !== '0',     // smoke / flash / neon
-  smoke:    parseFloat(Q.get('smoke') ?? '1'),
-  jitter:   parseFloat(Q.get('jitter') ?? '1'),
+  fx:       Q.get('fx')     !== '0',     // hit flash + score pop; the pulse always runs
   hold:     parseInt(Q.get('hold')  ?? '0', 10),
   maxDarts: parseInt(Q.get('darts') ?? '3', 10)
 };
@@ -317,194 +276,109 @@ const fxGroup  = svgEl('g',{id:'fxg'});
   boardSvg.appendChild(f);
 })();
 
-/* ---------- placement ----------
-   A BLE board reports segment + ring, never a coordinate. The dart is
-   placed at a deterministic point inside the bed that was actually hit. */
-function rnd(seed){ let x=(seed|0)||0x2545F491; x^=x<<13; x^=x>>>17; x^=x<<5; return ((x>>>0)%100000)/100000; }
+/* ---------- bed geometry ----------
+   A BLE board reports segment + ring, never a coordinate, so the bed is the
+   smallest area that is actually true. S is the outer single (treble to
+   double); SI is the inner single, between the bull and the treble. */
 const BANDS = {T:[R.trebIn,R.trebOut], D:[R.dblIn,R.dblOut],
                S:[R.trebOut,R.dblIn],  SI:[R.bullOut,R.trebIn]};
-function placement(hit,n){
-  const j = Math.max(0,Math.min(1,CFG.jitter));
-  if (hit.ring==='DBULL') return polar(rnd(n*7919)*R.bullIn*0.55*j, rnd(n*104729)*360);
-  if (hit.ring==='BULL')  return polar(R.bullIn+(R.bullOut-R.bullIn)*(0.32+0.42*rnd(n*7919)*j), rnd(n*104729)*360);
-  const i = SEG.indexOf(hit.segment);
-  if (i<0 || hit.ring==='MISS'){
-    const a = i<0 ? rnd(n*31337)*360 : i*SEG_DEG+(rnd(n*31337)-0.5)*16;
-    return polar(R.dblOut+9+rnd(n*7919)*30, a);
+
+// Outline of the bed that was hit, or null when there is no bed to draw:
+// a miss, or a segment number the board should never have sent.
+function bedPath(hit){
+  if (hit.ring==='DBULL' || hit.ring==='BULL'){
+    const r = hit.ring==='DBULL' ? R.bullIn : R.bullOut;
+    return `M${C-r},${C}a${r},${r} 0 1,0 ${r*2},0a${r},${r} 0 1,0 ${-r*2},0`;
   }
+  const i = SEG.indexOf(hit.segment);
+  if (i<0 || hit.ring==='MISS') return null;
   const [r0,r1] = BANDS[hit.ring] || BANDS.S;
-  return polar(r0+(r1-r0)*(0.5+(rnd(n*7919)-0.5)*0.62*j),
-               i*SEG_DEG+(rnd(n*104729)-0.5)*13*j);
+  return sector(r0,r1,i*SEG_DEG-9,i*SEG_DEG+9);
 }
 
-/* ---------- dart sprite ----------
-   The board is viewed face-on, so a landed dart points at the camera and is
-   heavily foreshortened: you mostly see the flight, end-on, with a stub of
-   barrel behind it. Two things set its on-screen direction:
-     * the dart sits tail-high (thrown on a descending arc), so the tail
-       projects upward;
-     * weak perspective pushes the tail radially outward from board centre,
-       so a dart in the 3 bed leans down, one in the 20 bed leans up.
-   A dart low on the board is therefore closer to end-on and reads shorter. */
-const PERSP  = 0.135;   // radial spread per unit of stick-out
-const UPTILT = 68;      // board units the tail rides above the tip
-
-function dartGeometry(x, y, n){
-  const jx = (rnd(n*40503)-0.5)*15, jy = (rnd(n*22271)-0.5)*16;
-  const tx = (x-C)*PERSP + jx;
-  const ty = (y-C)*PERSP - UPTILT + jy;
-  let H = Math.hypot(tx,ty);
-  H = Math.max(30, Math.min(118, H));
-  return {H, ang: Math.atan2(tx, -ty)*180/Math.PI, spin:(rnd(n*99991)-0.5)*12};
+// Where the score pop hangs. Bull and miss both fall back to board centre.
+function bedCentre(hit){
+  const i = SEG.indexOf(hit.segment);
+  if (i<0 || hit.ring==='MISS' || hit.ring==='BULL' || hit.ring==='DBULL') return [C,C];
+  const [r0,r1] = BANDS[hit.ring] || BANDS.S;
+  return polar((r0+r1)/2, i*SEG_DEG);
 }
 
-function dartSvg(H, ang, c, spin){
-  /* A flight is a fixed physical object — roughly 8% of the board across —
-     so it barely grows with the dart's lean. Only its foreshortening changes. */
-  const fl   = 26 + H*0.045;
-  const squash = 0.62 + H/118*0.22;          // more lean -> less foreshortened
-  const hub  = -H*0.78;
-  const P = (ang,r)=>{ const t=ang*Math.PI/180;
-    return `${(Math.sin(t)*r).toFixed(1)},${(-Math.cos(t)*r).toFixed(1)}`; };
-  /* One wing: broad, rounded outer edge, running all the way back to the shaft.
-     At 40 degrees of half-width the four wings overlap into a single rosette
-     with shallow notches — separated blades read as a rotor, not a flight. */
-  const wing = (a,len)=>`M0,0 L${P(a-45,len*0.62)} Q${P(a-33,len*0.97)} ${P(a,len)} `
-                      + `Q${P(a+33,len*0.97)} ${P(a+45,len*0.62)} Z`;
-  const rose = wing(0,fl)+wing(90,fl)+wing(180,fl)+wing(270,fl);
-  return `<svg viewBox="-120 -180 240 240">
-  <defs>
-    <linearGradient id="brl" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%"   stop-color="#3b434d"/><stop offset="30%" stop-color="#e2e9f1"/>
-      <stop offset="55%"  stop-color="#97a2ae"/><stop offset="100%" stop-color="#232830"/>
-    </linearGradient>
-    <linearGradient id="flt" x1=".15" y1="0" x2=".85" y2="1">
-      <stop offset="0%"   stop-color="#4d5661"/><stop offset="32%" stop-color="#282e36"/>
-      <stop offset="68%"  stop-color="#171b21"/><stop offset="100%" stop-color="#0d1014"/>
-    </linearGradient>
-    <radialGradient id="dsh" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#000" stop-opacity=".34"/>
-      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
+// One key per physical bed, so repeat hits on the same bed can be counted.
+const bedKey = hit => (hit.ring==='BULL'||hit.ring==='DBULL') ? hit.ring : hit.ring+hit.segment;
 
-  <!-- cast shadow: light is fixed upper-left, so this does not swing with the dart -->
-  <g transform="rotate(148)"><ellipse cx="0" cy="-16" rx="6.5" ry="18" fill="url(#dsh)"/></g>
-
-  <g transform="rotate(${ang.toFixed(2)})">
-    <!-- barrel: a stub, because we are looking down its axis -->
-    <path d="M-3.4,1 L3.4,1 L7.4,${(-H*0.46).toFixed(1)} L-7.4,${(-H*0.46).toFixed(1)} Z"
-          fill="url(#brl)" stroke="#10141a" stroke-width=".9" stroke-opacity=".8"/>
-    <g stroke="#1b1f26" stroke-width="1.1" opacity=".55">
-      <line x1="-6.4" y1="${(-H*0.36).toFixed(1)}" x2="6.4" y2="${(-H*0.36).toFixed(1)}"/>
-      <line x1="-5.7" y1="${(-H*0.26).toFixed(1)}" x2="5.7" y2="${(-H*0.26).toFixed(1)}"/>
-    </g>
-    <!-- shaft -->
-    <path d="M-2.6,${(-H*0.44).toFixed(1)} L2.6,${(-H*0.44).toFixed(1)}
-             L3.6,${(-H*0.82).toFixed(1)} L-3.6,${(-H*0.82).toFixed(1)} Z" fill="#232931"/>
-    <path d="M-0.9,${(-H*0.44).toFixed(1)} L0.9,${(-H*0.44).toFixed(1)}
-             L1.2,${(-H*0.78).toFixed(1)} L-1.2,${(-H*0.78).toFixed(1)} Z"
-          fill="${c}" opacity=".8"/>
-    <!-- flight, end-on: smoked black moulded wing, shaded as ONE body.
-         Per-blade shading is what made this read as a rotor. -->
-    <g transform="translate(0,${hub.toFixed(1)}) rotate(${spin.toFixed(1)}) scale(1,${squash.toFixed(2)})">
-      <path d="${rose}" fill="url(#flt)" stroke="${c}" stroke-width="1.25"
-            stroke-opacity=".8" stroke-linejoin="round"/>
-      <path d="${rose}" fill="none" stroke="#000" stroke-width=".7"
-            stroke-opacity=".55" stroke-linejoin="round" transform="translate(.8,1.1)"/>
-      <path d="M${P(315,fl*0.86)} Q${P(340,fl*0.62)} ${P(2,fl*0.5)}"
-            fill="none" stroke="#fff" stroke-width="1.4" stroke-opacity=".17"
-            stroke-linecap="round"/>
-      <line x1="${P(0,fl*0.9).split(',')[0]}" y1="${P(0,fl*0.9).split(',')[1]}"
-            x2="${P(180,fl*0.9).split(',')[0]}" y2="${P(180,fl*0.9).split(',')[1]}"
-            stroke="#000" stroke-width=".8" stroke-opacity=".45"/>
-      <line x1="${P(90,fl*0.9).split(',')[0]}" y1="${P(90,fl*0.9).split(',')[1]}"
-            x2="${P(270,fl*0.9).split(',')[0]}" y2="${P(270,fl*0.9).split(',')[1]}"
-            stroke="#000" stroke-width=".8" stroke-opacity=".45"/>
-    </g>
-    <circle cx="0" cy="1" r="4.2" fill="#080a0d" opacity=".75"/>
-    <circle cx="0" cy="0" r="2.4" fill="#fff"/>
-  </g>
-</svg>`;
-}
-
-const dartsEl=document.getElementById('darts'), fxEl=document.getElementById('fx');
+const fxEl=document.getElementById('fx');
 const bigEl=document.getElementById('big');
 const hudLast=document.getElementById('last'), hudTot=document.getElementById('tot');
-let live=[], turn=[], counter=0;
+let turn=[];
 const pct = v => (v/1000*100).toFixed(3)+'%';
 
 function addDart(hit){
-  counter++;
-  if (live.length >= CFG.maxDarts) clearBoard(true);
-  const [x,y] = placement(hit,counter);
-  const px = pct(x), py = pct(y);
-  const bed = bedOf(hit), c = NEON[bed];
+  if (turn.length >= CFG.maxDarts) clearBoard(true);
+  const c = NEON[bedOf(hit)];
 
-  const g = dartGeometry(x, y, counter);
-  const d = document.createElement('div');
-  d.className='dart';
-  d.style.left = `calc(${px} - 12%)`;
-  d.style.top  = `calc(${py} - 18%)`;
-  if (CFG.fx) d.style.filter = `drop-shadow(0 0 4px ${c}) drop-shadow(0 0 11px ${c})`;
-  d.innerHTML = dartSvg(g.H, g.ang, c, g.spin);
-  dartsEl.appendChild(d);
-  live.push(d);
-
-  if (CFG.fx){ flashBed(hit,c); shock(px,py,c); smoke(px,py,c); scorePop(px,py,hit,c); }
+  pulseBed(hit);
+  if (CFG.fx){
+    flashBed(hit);
+    const [x,y] = bedCentre(hit);
+    scorePop(pct(x), pct(y), hit, c);
+  }
 
   turn.push(hit);
   paintHud(hit);
   if (turn.length===3 && turn.reduce((a,h)=>a+h.score,0)===180) celebrate('180', NEON.red);
-  if (CFG.hold>0) setTimeout(()=>{ if(live.includes(d)) clearBoard(); }, CFG.hold);
+  if (CFG.hold>0) setTimeout(clearBoard, CFG.hold);
 }
 
-/* light up the bed that was hit — the big single beds need less punch
-   than the thin double/treble bands or they swallow the dart */
-const bedFlashOpacity = {T:.78, D:.78, DBULL:.85, BULL:.85, S:.34, SI:.34};
-function flashBed(hit,c){
-  let d;
-  const i = SEG.indexOf(hit.segment);
-  if (hit.ring==='DBULL' || hit.ring==='BULL'){
-    const r = hit.ring==='DBULL' ? R.bullIn : R.bullOut;
-    d = `M${C-r},${C}a${r},${r} 0 1,0 ${r*2},0a${r},${r} 0 1,0 ${-r*2},0`;
-  } else if (i<0 || hit.ring==='MISS') { return; }
-  else {
-    const [r0,r1] = BANDS[hit.ring] || BANDS.S;
-    d = sector(r0,r1,i*SEG_DEG-9,i*SEG_DEG+9);
+/* ---------- bed pulse ----------
+   This is the hit indicator: a white wash over the bed, breathing so it reads
+   as live rather than as a static highlight. The thin treble/double bands need
+   more punch than the big single beds or they vanish against the bed colour.
+   Hit the same bed again and it pulses faster — three in the treble 20 is a
+   visibly frantic bed, which is the whole point. */
+const PULSE_MS   = [1150, 700, 420];   // 1st hit, 2nd, 3rd and beyond
+const PULSE_PEAK = {T:.80, D:.80, DBULL:.85, BULL:.85, S:.52, SI:.52};
+const pulses = new Map();              // bedKey -> {el, anim, peak, count}
+
+function pulseBed(hit){
+  const d = bedPath(hit);
+  if (!d) return;                      // a miss lights nothing
+  const key = bedKey(hit);
+  let p = pulses.get(key);
+  if (!p){
+    // The outline is held at constant brightness and only the fill breathes.
+    // Half this board's single beds are already near-white (--bed-white), so a
+    // pulsing fill alone is nearly invisible on them at the dim end — and these
+    // beds are also the record of where the turn's darts went, so they must
+    // never blink out. The steady edge says WHICH bed; the fill does the pulse.
+    const el = svgEl('path',{d, fill:'#fff', 'fill-opacity':'0',
+                             stroke:'#fff', 'stroke-opacity':'.92', 'stroke-width':'4',
+                             'stroke-linejoin':'round', filter:'url(#glow)'});
+    fxGroup.appendChild(el);
+    p = {el, anim:null, peak:(PULSE_PEAK[hit.ring] ?? .5), count:0};
+    pulses.set(key, p);
   }
-  const op = (bedFlashOpacity[hit.ring] ?? .62);
-  const p = svgEl('path',{d,fill:c,opacity:String(op),filter:'url(#glow)'});
+  p.count++;
+  const ms = PULSE_MS[Math.min(p.count, PULSE_MS.length) - 1];
+  // Restarting rather than retiming is deliberate: the cycle begins at full
+  // brightness, so a repeat hit reads as an event and not just a tempo change.
+  if (p.anim) p.anim.cancel();
+  p.anim = p.el.animate([{fillOpacity:p.peak},{fillOpacity:p.peak*0.25},{fillOpacity:p.peak}],
+                        {duration:ms, iterations:Infinity, easing:'ease-in-out'});
+}
+
+/* one-shot bright wash on the bed as the dart lands, over the top of the
+   pulse — without it a second dart into an already-lit bed has no moment */
+function flashBed(hit){
+  const d = bedPath(hit);
+  if (!d) return;
+  const op = Math.min(1, (PULSE_PEAK[hit.ring] ?? .5) + .18);
+  // tagged so a clear can take it with everything else — it outlives its own
+  // dart by 420ms, which is long enough to be left glowing on a cleared board
+  const p = svgEl('path',{d,class:'flash',fill:'#fff',opacity:String(op),filter:'url(#glow)'});
   fxGroup.appendChild(p);
-  p.animate([{opacity:op},{opacity:0}],{duration:520,easing:'cubic-bezier(.2,.7,.3,1)'})
+  p.animate([{opacity:op},{opacity:0}],{duration:420,easing:'cubic-bezier(.2,.7,.3,1)'})
    .onfinish = () => p.remove();
-}
-
-function shock(px,py,c){
-  const s=document.createElement('div');
-  s.className='shock'; s.style.left=px; s.style.top=py; s.style.setProperty('--c',c);
-  fxEl.appendChild(s); setTimeout(()=>s.remove(),480);
-}
-
-/* puffs of smoke in the colour of the bed that was hit */
-function smoke(px,py,c){
-  const n = Math.round(15*Math.max(0,Math.min(2,CFG.smoke)));
-  for(let k=0;k<n;k++){
-    const a = Math.random()*Math.PI*2;
-    const dist = 2.2+Math.random()*7.0;                 // vmin
-    const p = document.createElement('div');
-    p.className='puff';
-    p.style.left=px; p.style.top=py;
-    const size = (2.6+Math.random()*5.4).toFixed(2);    // vmin
-    p.style.width=size+'vmin'; p.style.height=size+'vmin';
-    p.style.background=`radial-gradient(circle, ${c} 0%, ${c}cc 30%, ${c}55 52%, transparent 72%)`;
-    p.style.setProperty('--dx', (Math.cos(a)*dist).toFixed(2)+'vmin');
-    p.style.setProperty('--dy', (Math.sin(a)*dist - 2.6 - Math.random()*3.0).toFixed(2)+'vmin');
-    p.style.setProperty('--sc', (1.7+Math.random()*1.7).toFixed(2));
-    p.style.setProperty('--dur',(760+Math.random()*560).toFixed(0)+'ms');
-    fxEl.appendChild(p);
-    setTimeout(()=>p.remove(),1400);
-  }
 }
 
 function scorePop(px,py,hit,c){
@@ -522,11 +396,16 @@ function celebrate(text,c){
 }
 
 function clearBoard(immediate){
-  const going=live; live=[]; turn=[];
-  going.forEach(d=>{
-    if(immediate){ d.remove(); return; }
-    d.classList.add('leaving'); setTimeout(()=>d.remove(),220);
+  turn=[];
+  fxGroup.querySelectorAll('.flash').forEach(f=>f.remove());
+  pulses.forEach(p=>{
+    if(immediate){ if(p.anim) p.anim.cancel(); p.el.remove(); return; }
+    // let it keep breathing on the way out; cancel once it is off screen
+    const fade = p.el.animate([{opacity:1},{opacity:0}],
+                              {duration:220, easing:'ease-out', fill:'forwards'});
+    fade.onfinish = () => { if(p.anim) p.anim.cancel(); p.el.remove(); };
   });
+  pulses.clear();
 }
 
 function paintHud(hit){
@@ -630,7 +509,7 @@ if(CFG.demo){
   setStatus('demo','demo');
   const RINGS=['S','S','SI','T','T','T','D','BULL','DBULL','MISS'];
   setInterval(()=>{
-    if(live.length>=CFG.maxDarts){ clearBoard(); return; }
+    if(turn.length>=CFG.maxDarts){ clearBoard(); return; }
     const ring=RINGS[Math.floor(Math.random()*RINGS.length)];
     const seg=SEG[Math.floor(Math.random()*20)];
     window.dartOverlay.throwDart(

@@ -81,7 +81,11 @@ actually works before reporting anything else.
 
 > **CRITICAL INSTRUCTION FOR ALL AI AGENTS**: Read this file completely before inspecting or modifying code in this directory. Before completing your session, you MUST run existing tests and record your changes in the Session Log at the bottom.
 
-**Location**: `C:\ai\dartslive-scorer` — machine-owned, belongs to `DESKTOP-1O08HKV` (KITCHEN PC) only. See `.machine`; a pre-push hook blocks pushes from any other machine.
+**Location**: `C:\AI-Hub\projects\dartslive-scorer` — machine-owned, belongs to `DESKTOP-1O08HKV`
+(KITCHEN PC) only. See `.machine`; a pre-push hook blocks pushes from any other machine.
+This is the directory the live Windows service actually runs from (verified 2026-09-16 against the
+service's registered `AppDirectory`). Older notes in this file said `C:\ai\dartslive-scorer`; that
+path does not exist and never appears below any more.
 
 ## 1. Project Identity & Purpose
 - **Core Stack**: Node.js, Express 4.18.2 (backend), vanilla HTML/CSS/JS + Web Bluetooth API (frontend)
@@ -110,8 +114,8 @@ npm install
 npm start
 # Open http://localhost:3180 (or http://<lan-ip>:3180) in Chrome/Chromium
 
-# Execute test suite
-# No automated test suite exists in this project.
+# Execute test suite — run this after ANY change (see Section 0.1)
+npm test
 
 # Alternate: run via Docker (builds image, mounts data/ and certs/)
 docker compose up
@@ -120,14 +124,24 @@ docker compose up
 ## 4. Current State & Known Technical Debt
  * **Status**: Functional — runs as a persistent Windows service.
  * **Known Technical Debt / Bugs**:
-   * [ ] No automated test suite.
+   * [ ] Test coverage is thin but no longer absent — `npm test` runs `tests/ble-frame.test.js`,
+     `tests/overlay-mapping.test.js` and `tests/leaderboard.test.js`. The frame decoder, the
+     overlay ring mapping and leaderboard eligibility are covered; the overlay pages, the Express
+     routes and the SSE/WebSocket relay are not.
    * [ ] The legacy static-file serving path (`python3 -m http.server`) silently drops the shared leaderboard and LED integration (no `/api/*` routes) — falls back to browser `localStorage` with no warning; can look like a data-loss bug if someone serves it this way by habit.
  * **Key Constraints**:
-   * The production Windows Service is hosted by **`C:\ClaudeCentral\tools\nssm\nssm.exe`**, a path *outside this repo*. Service config: `AppDirectory=C:\ai\dartslive-scorer`, `Application=C:\Program Files\nodejs\node.exe`, `AppParameters=server.js`. If `C:\ClaudeCentral` is ever cleaned up, that `tools\nssm` subfolder must be preserved (or the service migrated to a new NSSM install) or the service loses its host process.
+   * The production Windows Service is hosted by **`C:\AI-Hub\tools\nssm\nssm.exe`**, a path *outside this repo*. Service config: `AppDirectory=C:\AI-Hub\projects\dartslive-scorer`, `Application=C:\Program Files\nodejs\node.exe`, `AppParameters=server.js`. That `tools\nssm` folder must be preserved (or the service migrated to a new NSSM install) or the service loses its host process. **Verified 2026-09-16** from `Win32_Service.PathName` and the service's `Parameters` registry key. `C:\ClaudeCentral`, named as the NSSM host in older notes below, no longer exists — the whole install moved under `C:\AI-Hub`.
    * `.env` holds a Home Assistant long-lived access token — never commit it; it's already gitignored.
- * **Do Not Touch**: `certs/` (TLS material, gitignored), `.env` (HA token, gitignored), `data/history.json` (live leaderboard state), `C:\ClaudeCentral\tools\nssm\` (external — hosts the live Windows service, outside this repo).
+ * **Do Not Touch**: `certs/` (TLS material, gitignored), `.env` (HA token, gitignored), `data/history.json` (live leaderboard state), `C:\AI-Hub\tools\nssm\` (external — hosts the live Windows service, outside this repo).
 
 ## 6. Security & Runtime Audit (2026-08-02)
+
+> **PATHS IN THIS SECTION ARE HISTORICAL — do not act on them.** The findings were accurate on
+> 2026-08-02, but the install has since moved. `C:\ai\dartslive-scorer` and `C:\ClaudeCentral`
+> no longer exist. The live service now runs from `C:\AI-Hub\projects\dartslive-scorer`, hosted by
+> `C:\AI-Hub\tools\nssm\nssm.exe` (re-verified 2026-09-16). The *conclusions* below — `.env` and
+> `certs/` never tracked, no credentials in history — still stand; only the paths are stale.
+
 - **Credential sweep (working tree)**: no credential-name literal hits found. `certs/cert.pem` and `certs/key.pem` (TLS material) confirmed gitignored — tracked: no, pushed: no, in-history-only: no.
 - **Git history check**: `git log --all --oneline -- .env`, `-- certs/cert.pem`, `-- certs/key.pem` each returned no commits — none were ever tracked. Repo-wide sweep for added files matching `.env|secret|password|credential|\.pem` across all history found only `.env.example` (placeholder template, expected/safe).
 - **Runtime status**: A `node` process (PID 15184) listens on ports 3180/3181, matching this project's documented port. Identified as Windows Service **`dartslive-scorer`** (DisplayName "Dartslive Scorer"), state RUNNING, hosted via NSSM (`C:\ClaudeCentral\tools\nssm\nssm.exe`) with `Application=C:\Program Files\nodejs\node.exe`, `AppParameters=server.js`, `AppDirectory=C:\ai\dartslive-scorer` — consistent with the NSSM config already documented in Section 4. Healthy, correctly correlated.
@@ -199,3 +213,156 @@ docker compose up
    Lesson worth keeping: static files are browser-cached, so land front-end changes TOGETHER -
    fixing ble.js, telling the user to reload, then adding index.html changes cost a second reload
    and a lot of the user's patience.
+ * [2026-08-28] [Claude Opus 5] - New `tools/` folder ONLY - zero webapp files touched. Auto-opens
+   the OBS darts broadcast screen when a game starts. `tools/obs-autolaunch.ps1` polls
+   `http://127.0.0.1:3181/api/live` (read-only) every 2s and fires on the active false->true edge;
+   `tools/install-obs-autolaunch-task.ps1` registers it as the logon Scheduled Task
+   "Dartslive OBS Autolaunch". The task MUST run with an interactive token as the logged-in user -
+   the dartslive-scorer service is in session 0 and physically cannot show a GUI, so do not try to
+   bolt this onto server.js. Log: `%LOCALAPPDATA%\dartslive-scorer\obs-autolaunch.log`.
+   The actual finding: OBS has no projector CLI flag, but it DOES already restore the saved
+   fullscreen Preview projector on launch (`SaveProjectors=true` + the `saved_projectors` entry in
+   `basic\scenes\Untitled.json`) - it just restores it BEHIND the main OBS window, which reads as
+   "the projector never opened". So the fix is z-order, not launching: minimise the main window and
+   raise the projector. obs-websocket is a fallback for the one case that cannot be fixed that way
+   (OBS left running with the projector closed by hand); it is a no-op unless "Enable WebSocket
+   server" is ticked in OBS.
+   Three traps worth keeping. (1) `SaveProjectors=true` saves whatever is open AT EXIT - close OBS
+   with no projector open and the `saved_projectors` entry is wiped, silently disabling the whole
+   launch path. Backups: `user.ini.bak-20260828-134614`, `Untitled.json.bak-20260828-134614`.
+   (2) In PowerShell a logger that uses `Write-Output` becomes its caller's RETURN VALUE, so
+   `if (Open-ProjectorViaWebSocket)` was always true and the message never surfaced - use
+   `Write-Host`. (3) `SW_SHOW` does not un-minimise a window; check `IsIconic` and use `SW_RESTORE`.
+   Also note the Claude desktop app's Bash tool runs in a UWP container, so files under
+   `%LOCALAPPDATA%` read back as stale copy-on-write shadows - verify anything a Scheduled Task
+   wrote by copying it out from a task, not by reading it directly.
+   Verified: cold launch produces a 1920x1080 `Projector - Preview` window; raise flips z-order
+   (main window minimised, projector front); a stub live feed flipping to `active:true` drove the
+   whole path end to end; `npm test` still ALL PASS.
+ * [2026-09-01] [Codex GPT-5] - Added Cricket leaderboard eligibility: players now require 10 recorded appearances and at least one game in the prior 90 days; appearances count whether or not the player won. Added persistent custom player names so manually entered names are available in the setup dropdown later, including names recovered from shared history. Added `npm test` coverage for eligibility, including a non-winning qualifier.
+ * [2026-09-01] [Codex GPT-5] - Added concise leaderboard helper text explaining the eligibility rule and that the rating compares wins to expected wins, with 1.0x representing average performance.
+ * [2026-09-01] [Codex GPT-5] - Reworded the leaderboard rating helper text in plain language and changed the setup screen's default game type from 501 to Cutthroat.
+ * [2026-09-01] [Codex GPT-5] - Added the date beneath Lowest Rounds To Victory. All games tied at the lowest round count are included; shared records by different players identify each player with the date.
+ * [2026-09-01] [Codex GPT-5] - Added a Win % column to the Cricket leaderboard, calculated as wins divided by games played. Ranking remains based on the field-size-adjusted rating.
+ * [2026-09-06] [Claude Opus 5] - Config only, ZERO repo code touched: "OBS isn't showing the
+   live feed" was the documented `saved_projectors` wipe (2026-08-28 trap 1), not a code fault.
+   `%APPDATA%\obs-studio\basic\scenes\Untitled.json` had `"saved_projectors": []` while
+   `SaveProjectors=true` - so OBS launched, loaded scene `Darts` and both browser sources fine,
+   but no fullscreen projector window ever opened. Two launches tonight (20:03:58, 20:05:14) both
+   exited clean with nothing on screen. Restored the single projector entry (monitor 0, type 2,
+   1920x1080 geometry) from `Untitled.json.bak-20260828-134614` as a one-line splice; backup of
+   the broken state is `Untitled.json.bak-20260906-projectorfix`. Note the scene JSON is LF-only,
+   unlike `server.js`. Verified end to end via the production path
+   `tools\obs-autolaunch.ps1 -ShowNow`: new OBS pid started 20:09:55, restored the projector,
+   raised it, `MainWindowTitle` = "Projector - Preview". Server side was already healthy and was
+   NOT changed - service running, 3181 loopback, `/overlay.html` -> `overlay.html` (column
+   scoreboard) and `/overlay` -> `dartboard-overlay.html` (the 0.6 shim) both 200 and byte-identical
+   to disk, `Browser 2` still on the `Downloads` file:// copy. The overlays render transparent while
+   `/api/live` is `{"active":false}`, so a black projector before a game starts is correct, not a
+   fault. `npm test` ALL PASS.
+ * [2026-09-06] [Claude Opus 5] - Follow-up to the entry above; that one called the job done too
+   early. The `saved_projectors` wipe recurred TWICE more in the same 15 minutes (OBS closed
+   20:13:47 and 20:23:47, each time rewriting the entry to `[]`), so restoring it by hand is not a
+   fix. Root cause is sharper than the 2026-08-28 note: it is not "closed with no projector open",
+   it is that OBS serialises whatever is open AT EXIT, and dismissing the fullscreen projector to
+   get back to the desktop before quitting - the natural gesture - is enough to kill it.
+   Fix: `tools/obs-autolaunch.ps1` now self-heals. New `Restore-SavedProjector` splices the known
+   fullscreen-Preview entry back in, called from `Show-Broadcast` ONLY on the "OBS not running"
+   branch (a running OBS holds the collection in memory and would discard the write at exit). It
+   acts only on an explicitly empty `"saved_projectors": []`, never on a populated or absent key,
+   and validates the patched text parses as JSON before writing. Tested with a harness over the
+   real function and real scene fixtures: entry-present is a byte-identical no-op, wiped restores
+   with correct geometry/type/monitor and all sources+URLs intact, missing file warns instead of
+   throwing. Scene JSON is LF-only.
+   The user's actual question was the FEED, not the window. Chain verified end to end on this box:
+   `POST /api/live` -> SSE `/api/live/stream` -> OBS "Browser" `http://127.0.0.1:3181/overlay.html`.
+   Pushed a synthetic 501 state and the column rendered fully (scores, TRIPLE 20 / SINGLE 20,
+   turn total, NOW THROWING), then reset to `{"active":false}`. So nothing is broken - it was idle:
+   `service-out.log` has no throw since 2026-09-03 21:22:53. The column is transparent by design
+   when `active:false`, which with the dartboard at x=691 leaves "nothing but a dartboard" on
+   screen. Scene layout is fine (Browser 480x1080 @ x=0, Browser 2 1080x1080 @ x=691, no overlap).
+   Trap worth keeping: the overlay's SSE handler is `try { render(...) } catch { /* ignore */ }`,
+   so a malformed frame renders a SILENT blank board with no console error - my first test payload
+   used `dart.label`/`dart.points` when the real shape is `dart.segment.label`/`dart.segment.score`,
+   and it looked exactly like a broken overlay. Call `render()` by hand in the console to see the
+   throw. Also: the `Darts` scene has NEVER contained a camera source - all three scene backups,
+   including the pre-agent one, hold only the two browser sources, and no capture device is
+   enumerated on this PC. And the scratchpad under `%LOCALAPPDATA%` really is unreliable from this
+   shell (files written there vanish on read back); `$TEMP` works. `npm test` ALL PASS.
+ * [2026-09-14] [Claude Opus 5] - Config only, ZERO repo files changed. "No feed in OBS" again.
+   Root cause is the `saved_projectors` wipe AGAIN, but in the one shape the 2026-09-06 self-heal
+   cannot cover: `Restore-SavedProjector` runs only on the "OBS not running" branch, and this time
+   OBS was ALREADY RUNNING with `saved_projectors: []` and only its main window open. So nothing
+   restored a projector at launch, and the watcher had no game-start edge to act on
+   (`/api/live` was `{"active":false}`) - blank screen, everything else healthy.
+   Fixed in 2s with the existing production path `tools\obs-autolaunch.ps1 -ShowNow`, which took
+   the obs-websocket fallback (server_enabled=true, auth, port 4455) -> "Opened projector over
+   obs-websocket" -> raised. Server side was untouched and was already fine: service Running,
+   3180/3181 listening, `/overlay.html` byte-identical to `overlay.html` on disk, SSE serving.
+   CORRECTION to what I first concluded this session: I read
+   `%LOCALAPPDATA%\dartslive-scorer\obs-autolaunch.log`, saw no entry for 2026-09-12 (the night
+   games were actually played - `service-out.log` has real throws at 23:52 with ~700ms relay
+   deltas), and said the watcher was dead. That was WRONG. The 2026-08-28 note is exact: that path
+   reads back as a stale UWP copy-on-write shadow from this shell, and `Copy-Item` from this shell
+   does NOT escape it - it only ever showed entries THIS shell had written. Verified the watcher by
+   OBSERVABLE BEHAVIOUR instead: closed the projector with WM_CLOSE, reset `/api/live` to false,
+   fired a false->true edge, and the projector reopened and came to front in under 3 seconds. The
+   watcher is alive and correct. Do not trust that log file from a Claude shell - test the effect.
+   Two things left for next time. (1) The real remaining gap: nothing opens the projector when OBS
+   is started WITHOUT a game running - the watcher only acts on the game-start edge, and a fresh
+   launch cannot restore a projector while `saved_projectors` is `[]`. Since obs-websocket is
+   enabled and proven reliable here, the obvious fix is to have the watcher ensure a projector once
+   at startup when OBS is already running; not done, as it was not asked for. (2) Watcher processes
+   ACCUMULATE - `Stop-ScheduledTask` left one powershell alive and `Start-ScheduledTask` added
+   another, so 2-3 can poll at once. Harmless but check
+   `Get-CimInstance Win32_Process` filtered on `*obs-autolaunch*` before concluding anything about
+   watcher state. `npm test` ALL PASS.
+ * [2026-09-16] [Claude Opus 5] - Two changes, both asked for. (1) The board DOES distinguish
+   inner from outer singles (byte 1-20 vs 21-40) and we were throwing that away: `decodeSegmentByte`
+   collapsed both to `zone:'single'`, so `pushOverlayThrow` sent ring `S` and the dartboard overlay
+   drew EVERY single in the outer band - the inner single area is ~40% of all single area, so a
+   large share of throws rendered on the wrong side of the treble ring, up to ~3/4 of the board
+   radius from the truth. `ble.js` now returns an ADDITIVE `band: 'inner'|'outer'` on singles only;
+   `zone`/`score`/`multiplier`/`label` are untouched, and `scorer.js` only ever tests `zone` for
+   double/bull/dbull, so scoring cannot be affected by construction. `index.html` maps
+   `band==='inner'` to ring `SI`, which the overlay already understood (BANDS.SI existed and was
+   dead code - nothing had ever sent it). **NOT tested on the real board** - user explicitly chose
+   to skip that; the outer-single byte range is documented (README/blescanner) but this repo has no
+   captured frame in 0x15-0x28, so that half is documented-not-proven. Committing `ble.js` needs
+   `ALLOW_SCORING_EDIT=1`.
+   (2) `dartboard-overlay.real.html`: the simulated dart sprites are GONE. A hit now pulses the bed
+   it landed in with a white overlay, and repeat hits on the same bed speed the pulse up
+   (1150ms -> 700ms -> 420ms, clamped). Deleted ~140 lines: `dartSvg`/`dartGeometry`/`placement`/
+   `rnd`/`shock`/`smoke`, the `#darts` layer and the dart/puff/shock CSS, plus the now-dead
+   `jitter` and `smoke` URL params. Score pop kept (now centred on the bed); smoke and shockwave
+   dropped by user choice.
+   The one real design trap: a white FILL alone is nearly invisible on this board, because half the
+   single beds are already near-white (`--bed-white` #c6ccd6). First render proved it. Fix is that
+   the bed outline is held STEADY at `stroke-opacity .92` and only the fill breathes - the edge says
+   which bed, the fill does the pulse - and the lit beds are also the record of where the turn's
+   darts went, so they must never blink out. Also: the one-shot landing flash is tagged `.flash` and
+   removed by `clearBoard`, because it outlives its own dart by 420ms and the app pushes a clear on
+   turn change, which left a bright bed glowing on an otherwise cleared board.
+   Verified without a browser toolchain (no Playwright here, and installing it on this box was not
+   worth it): headless Chrome via `--dump-dom` with an assertion harness appended to a temp copy of
+   the real file - 15 assertions, no runtime errors - plus `--screenshot` at the true 1080x1080
+   source size with pulses frozen at both peak AND trough. Top tip: top-level `const`/`let` in a
+   classic `<script>` land in the shared global lexical scope, so an appended second `<script>` can
+   read `pulses`/`bedPath`/`bedCentre` directly and assert on internals. `npm test` ALL PASS.
+   DEPLOYED: OBS "Browser 2" still loads `file:///C:/Users/danfl/Downloads/overlay.html` (the
+   2026-08-26 repoint to the server route did NOT stick), so that copy was updated too - it was
+   byte-identical to `dartboard-overlay.real.html` first, backup `overlay.html.bak-20260916-preclaude`.
+   Refresh the OBS source to pick it up; no service restart needed. The 0.6 shim is untouched.
+   DOC FIX (same session, after the user asked for it): this file described an install location
+   that no longer exists. The whole thing has moved under `C:\AI-Hub` and nobody updated the docs.
+   Corrected from live system state, not from guesswork - `Win32_Service.PathName` and the
+   `HKLM:\SYSTEM\CurrentControlSet\Services\dartslive-scorer\Parameters` registry key:
+     - Location line: `C:\ai\dartslive-scorer` -> `C:\AI-Hub\projects\dartslive-scorer`
+     - Section 4 NSSM host: `C:\ClaudeCentral\tools\nssm\nssm.exe` -> `C:\AI-Hub\tools\nssm\nssm.exe`
+       (`C:\ClaudeCentral` does not exist any more - the 2026-08-02 "must NOT be removed" warning
+       about it is now moot, and the nssm.exe that matters lives at the new path)
+     - Section 3: "No automated test suite exists" -> `npm test` (untrue since 2026-08-26)
+     - Section 4 tech debt: same, rewritten to say what IS and IS NOT covered
+     - Section 6: left intact as a dated audit but banner-flagged, since its conclusions still hold
+       and only its paths are stale
+   Historical session-log entries were deliberately NOT rewritten - they were true when written.
