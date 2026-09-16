@@ -1016,7 +1016,11 @@ function postOverlay(body) {
   } catch (err) { /* never let the overlay break scoring */ }
 }
 
-function pushOverlayThrow(segment) {
+// verdict: 'scored' | 'none' | undefined. The overlay colours the bed green when
+// the throw was worth something and grey when it was not; undefined leaves it
+// neutral. Always derived from the scorer's OWN result (see below) rather than
+// re-deriving the rules here, so it cannot drift from what actually happened.
+function pushOverlayThrow(segment, verdict) {
   try {
     if (!segment) return;
     let ring = OVERLAY_RING_BY_ZONE[segment.zone] || 'S';
@@ -1026,8 +1030,36 @@ function pushOverlayThrow(segment) {
     if (ring === 'S' && segment.band === 'inner') ring = 'SI';
     const num  = (ring === 'BULL' || ring === 'DBULL') ? 25
                : (ring === 'MISS' ? 0 : segment.number);
-    postOverlay({ type: 'throw', ring, segment: num, sourceTs: Date.now() });
+    postOverlay({ type: 'throw', ring, segment: num, verdict, sourceTs: Date.now() });
   } catch (err) { /* ignore */ }
+}
+
+// --- was the throw worth anything? -----------------------------------------
+// A bust, a miss, a dart before double-in, a number nobody needs: all 'none'.
+function overlayValue01(result, segment) {
+  if (!result || !result.valid || result.bust || result.skipped) return 'none';
+  return segment.score > 0 ? 'scored' : 'none';
+}
+
+// marksBefore is the current player's marks on the number about to be hit, read
+// BEFORE throwDart() mutates them. Green when the mark was still needed (under
+// 3) or when the dart actually put points on the board.
+function overlayValueCricket(result, marksBefore) {
+  if (!result || !result.valid || result.number == null) return 'none';
+  if (result.pointsScored > 0) return 'scored';
+  return (marksBefore != null && marksBefore < 3) ? 'scored' : 'none';
+}
+
+// Must be called before throwDart(). Returns null when the number is not one
+// this game tracks, which overlayValueCricket() treats as no value.
+function cricketMarksBefore(segment) {
+  try {
+    const s = app.game.state;
+    let n = segment.number;
+    if (segment.zone === 'bull' || segment.zone === 'dbull') n = 25;
+    const marks = s.players[s.currentPlayerIndex].marks;
+    return (marks && marks[n] != null) ? marks[n] : null;
+  } catch (err) { return null; }
 }
 
 function pushOverlayClear() {
@@ -1644,14 +1676,18 @@ function handleDart(segment, bypassGuards = false) {
     app._lastDartTime = now;
   }
 
-  // Mirror the throw to the dartboard overlay (OBS "Browser 2"). Placed after
-  // the guards so debounced/locked-out events are not drawn, and before the
-  // scoring branch so the visual lands immediately. Cannot throw, cannot block.
-  pushOverlayThrow(segment);
+  // The throw is mirrored to the dartboard overlay (OBS "Browser 2") inside
+  // each branch below, immediately after throwDart() and before any rendering.
+  // It has to be after the scoring call because the overlay colours the bed by
+  // whether the throw was worth anything, and only the scorer can answer that.
+  // throwDart() is synchronous and cheap, so this costs no perceptible latency
+  // - the wire relay is tens to hundreds of ms and dwarfs it. The push itself
+  // is fire-and-forget: it cannot throw and cannot block scoring.
 
   if (app.game instanceof Game01) {
     const prevPlayerIdx = app.game.state.currentPlayerIndex;
     const result = app.game.throwDart(segment);
+    pushOverlayThrow(segment, overlayValue01(result, segment));
     const s = app.game.state;
 
     // Start lockout before rendering so the turn announcement is suppressed
@@ -1701,7 +1737,9 @@ function handleDart(segment, bypassGuards = false) {
 
   } else if (app.game instanceof GameCricket) {
     const prevPlayerIdx = app.game.state.currentPlayerIndex;
+    const marksBefore = cricketMarksBefore(segment);   // throwDart() mutates these
     const result = app.game.throwDart(segment);
+    pushOverlayThrow(segment, overlayValueCricket(result, marksBefore));
     const s = app.game.state;
 
     if (s.phase !== 'won' && s.currentPlayerIndex !== prevPlayerIdx) {

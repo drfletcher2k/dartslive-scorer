@@ -366,3 +366,39 @@ docker compose up
      - Section 6: left intact as a dated audit but banner-flagged, since its conclusions still hold
        and only its paths are stale
    Historical session-log entries were deliberately NOT rewritten - they were true when written.
+ * [2026-09-16] [Claude Opus 5] - Follow-up to the entry above: the white pulse was hard to see on
+   the board's near-white single beds. The bed fill now carries the scorer's VERDICT - green when
+   the throw was worth something, grey when it was not. A colour that differs from the bed in HUE
+   survives there; brightness alone does not, which is what the first version got wrong.
+   Verdict rules, both derived from the scorer's OWN return value rather than re-deriving the rules
+   in index.html (that would drift the moment scorer.js changed, and scorer.js is frozen):
+     x01     - `overlayValue01`: green if the dart counted and scored; bust, miss and a dart
+               thrown before double-in are all grey.
+     cricket - `overlayValueCricket`: green if points were scored, OR if the player still needed
+               that mark (marks < 3 before the dart). Grey for a non-cricket number, and grey for
+               a number already closed by everyone. Cutthroat returns the same shape, so it is
+               covered by the same function.
+   `cricketMarksBefore()` must run BEFORE `throwDart()` - it mutates `player.marks`.
+   STRUCTURAL CHANGE worth knowing: `pushOverlayThrow` moved from before the scoring branch to
+   immediately after `throwDart()` in each branch. It has to be after, because only the scorer can
+   say whether the throw was worth anything. This does NOT cost latency - `throwDart()` is
+   synchronous and cheap, the push still happens before any rendering, and the wire relay (tens to
+   hundreds of ms) dwarfs it. The 2026-08-26 "before the scoring branch so the visual lands
+   immediately" comment was replaced, not ignored.
+   TRAP, and it cost a rename: the overlay's `normalise()` has used `o.value` as an alias for the
+   segment NUMBER since long before this. Calling the new flag `value` would have let a throw with
+   no explicit segment parse its own verdict string as a segment number. It is `verdict` on the
+   wire for that reason. There is now a test asserting a stray `o.value` cannot hijack the segment.
+   Two tuning decisions, both forced by looking at real renders rather than reasoning about them:
+   the pulse trough went from 0.25 to 0.45 of peak, because the fill now carries INFORMATION and
+   information must not blink in and out; and the outline stays WHITE whatever the verdict, because
+   half this board's beds are near-white and half near-black, so no single fill colour is
+   guaranteed an edge against both. Grey is #767f8f, picked to sit roughly midway in contrast
+   between the two bed colours rather than to look good on one of them.
+   Verified: 14 headless-Chrome assertions on the real file (verdict colouring, sticky green,
+   bogus-verdict rejection, the o.value collision, wire-shaped events, no-regression on the
+   accelerating pulse) plus screenshots at 1080x1080 at BOTH pulse phases with green and grey each
+   shown on a white bed AND a black bed. `npm test` ALL PASS - now 39 assertions, including the
+   verdict truth tables for x01 and cricket. Demo mode (`?demo=1`) now emits random verdicts so the
+   colours can be eyeballed without a board. Downloads copy updated for OBS "Browser 2"; refresh
+   the source, no service restart.

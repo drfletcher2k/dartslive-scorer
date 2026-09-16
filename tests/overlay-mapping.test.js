@@ -14,11 +14,14 @@ const grab = (re, what) => {
   return m[0];
 };
 const ringMap  = grab(/const OVERLAY_RING_BY_ZONE = \{[\s\S]*?\};/, 'OVERLAY_RING_BY_ZONE');
-const throwFn  = grab(/function pushOverlayThrow\(segment\) \{[\s\S]*?\n\}/, 'pushOverlayThrow()');
+const throwFn  = grab(/function pushOverlayThrow\(segment[^)]*\) \{[\s\S]*?\n\}/, 'pushOverlayThrow()');
+const val01Fn  = grab(/function overlayValue01\([\s\S]*?\n\}/, 'overlayValue01()');
+const valCktFn = grab(/function overlayValueCricket\([\s\S]*?\n\}/, 'overlayValueCricket()');
 
 let sent = null;
 globalThis.postOverlay = body => { sent = body; };
-eval(ringMap + '\n' + throwFn + '\n;globalThis.pushOverlayThrow = pushOverlayThrow;');
+eval([ringMap, throwFn, val01Fn, valCktFn].join('\n') +
+     '\n;Object.assign(globalThis, {pushOverlayThrow, overlayValue01, overlayValueCricket});');
 
 let bad = 0;
 const cases = [
@@ -46,6 +49,52 @@ pushOverlayThrow(DartsLiveBLE.parseDart(new Uint8Array([0, 0, 0, 0, 0])));
 const nullOk = sent === null;
 if (!nullOk) bad++;
 console.log(`${nullOk ? 'PASS' : 'FAIL'}  rejected frame emits nothing`);
+
+// the scored/none verdict reaches the wire under the name the overlay reads.
+// It is NOT called 'value': normalise() in the overlay has used o.value as an
+// alias for the segment number since long before this existed.
+sent = null;
+pushOverlayThrow(DartsLiveBLE.parseDart(new Uint8Array([161, 3, 71, 0, 0])), 'scored');
+const verdictOk = sent && sent.verdict === 'scored' && sent.ring === 'T';
+if (!verdictOk) bad++;
+console.log(`${verdictOk ? 'PASS' : 'FAIL'}  verdict rides on the throw event as 'verdict'`);
+
+// ---------------------------------------------------------------------------
+// Was the throw worth anything? Green when yes, grey when no.
+// ---------------------------------------------------------------------------
+const OK   = { valid: true, bust: false, win: false, skipped: false };
+const T20  = { number: 20, multiplier: 3, score: 60, zone: 'triple' };
+const MISS = { number: 0,  multiplier: 0, score: 0,  zone: 'miss'   };
+
+const v01 = [
+  ['a scoring dart is green',              OK,                                    T20,  'scored'],
+  ['a miss is grey',                       OK,                                    MISS, 'none'  ],
+  ['a bust is grey',                       { ...OK, bust: true },                 T20,  'none'  ],
+  ['a dart before double-in is grey',      { ...OK, skipped: true },              T20,  'none'  ],
+  ['a dart after the game is won is grey', { valid: false },                      T20,  'none'  ],
+];
+for (const [name, result, segment, want] of v01) {
+  const got = overlayValue01(result, segment);
+  if (got !== want) bad++;
+  console.log(`${got === want ? 'PASS' : 'FAIL'}  01: ${name} -> ${got}`);
+}
+
+// marksBefore is the player's marks on that number BEFORE the dart landed.
+const vCkt = [
+  ['a number nobody tracks is grey',    { valid: true, number: null, pointsScored: 0 },  0,    'none'  ],
+  ['points scored is green',            { valid: true, number: 20,   pointsScored: 60 }, 3,    'scored'],
+  ['a mark still needed is green',      { valid: true, number: 20,   pointsScored: 0 },  2,    'scored'],
+  ['the very first mark is green',      { valid: true, number: 20,   pointsScored: 0 },  0,    'scored'],
+  ['closed by everyone is grey',        { valid: true, number: 20,   pointsScored: 0 },  3,    'none'  ],
+  ['overshot and still worthless',      { valid: true, number: 20,   pointsScored: 0 },  5,    'none'  ],
+  ['unknown mark count is grey',        { valid: true, number: 20,   pointsScored: 0 },  null, 'none'  ],
+  ['after the game is won is grey',     { valid: false, number: null, pointsScored: 0 }, 0,    'none'  ],
+];
+for (const [name, result, marksBefore, want] of vCkt) {
+  const got = overlayValueCricket(result, marksBefore);
+  if (got !== want) bad++;
+  console.log(`${got === want ? 'PASS' : 'FAIL'}  cricket: ${name} -> ${got}`);
+}
 
 console.log(bad === 0 ? '\nALL PASS' : `\n${bad} FAILURE(S)`);
 process.exit(bad ? 1 : 0);

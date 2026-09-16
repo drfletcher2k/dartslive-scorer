@@ -128,8 +128,9 @@
    The board reports a bed and never a coordinate, so a drawn dart has to
    invent a position inside that bed — it looks precise while being made up.
    The pulse shows exactly what is known and nothing more. Repeat hits on
-   one bed pulse faster. There is no flight animation, because a flight
-   animation is latency you chose to add.
+   one bed pulse faster, and the bed is GREEN when the scorer says the throw
+   was worth something and GREY when it was not. There is no flight animation,
+   because a flight animation is latency you chose to add.
    ================================================================== */
 
 const Q = new URLSearchParams(location.search);
@@ -331,14 +332,23 @@ function addDart(hit){
 }
 
 /* ---------- bed pulse ----------
-   This is the hit indicator: a white wash over the bed, breathing so it reads
-   as live rather than as a static highlight. The thin treble/double bands need
-   more punch than the big single beds or they vanish against the bed colour.
+   This is the hit indicator: a wash over the bed, breathing so it reads as live
+   rather than as a static highlight. The thin treble/double bands need more
+   punch than the big single beds or they vanish against the bed colour.
    Hit the same bed again and it pulses faster — three in the treble 20 is a
-   visibly frantic bed, which is the whole point. */
+   visibly frantic bed, which is the whole point.
+
+   The fill colour carries the scorer's verdict: GREEN when the throw was worth
+   something (a mark the player still needed, or points on the board) and GREY
+   when it was worth nothing. A plain white wash was the first version and it
+   disappeared on this board's near-white single beds — a coloured fill has to
+   differ from the bed in HUE, not just in brightness, which is what makes it
+   survive there. Without a verdict (demo mode, a third-party producer) it
+   falls back to the old neutral white. */
 const PULSE_MS   = [1150, 700, 420];   // 1st hit, 2nd, 3rd and beyond
 const PULSE_PEAK = {T:.80, D:.80, DBULL:.85, BULL:.85, S:.52, SI:.52};
-const pulses = new Map();              // bedKey -> {el, anim, peak, count}
+const VERDICT_FILL = {scored:'#22e06a', none:'#767f8f'};
+const pulses = new Map();              // bedKey -> {el, anim, peak, count, scored}
 
 function pulseBed(hit){
   const d = bedPath(hit);
@@ -346,24 +356,33 @@ function pulseBed(hit){
   const key = bedKey(hit);
   let p = pulses.get(key);
   if (!p){
-    // The outline is held at constant brightness and only the fill breathes.
-    // Half this board's single beds are already near-white (--bed-white), so a
-    // pulsing fill alone is nearly invisible on them at the dim end — and these
+    // The outline is held at constant brightness, in WHITE whatever the verdict,
+    // and only the fill breathes. Half this board's single beds are already
+    // near-white (--bed-white) and half are near-black, so no single fill colour
+    // is guaranteed to show an edge against both — a white rim always does. The
     // beds are also the record of where the turn's darts went, so they must
-    // never blink out. The steady edge says WHICH bed; the fill does the pulse.
+    // never blink out. The steady edge says WHICH bed; the fill says how it went.
     const el = svgEl('path',{d, fill:'#fff', 'fill-opacity':'0',
                              stroke:'#fff', 'stroke-opacity':'.92', 'stroke-width':'4',
                              'stroke-linejoin':'round', filter:'url(#glow)'});
     fxGroup.appendChild(el);
-    p = {el, anim:null, peak:(PULSE_PEAK[hit.ring] ?? .5), count:0};
+    p = {el, anim:null, peak:(PULSE_PEAK[hit.ring] ?? .5), count:0, scored:false};
     pulses.set(key, p);
   }
   p.count++;
+  // Sticky: one bed, one colour, and a bed that earned something stays green
+  // even if a later dart into it was worthless. The turn DID get value there.
+  if (hit.verdict === 'scored') p.scored = true;
+  if (hit.verdict) p.el.setAttribute('fill', VERDICT_FILL[p.scored ? 'scored' : 'none']);
+
   const ms = PULSE_MS[Math.min(p.count, PULSE_MS.length) - 1];
   // Restarting rather than retiming is deliberate: the cycle begins at full
   // brightness, so a repeat hit reads as an event and not just a tempo change.
   if (p.anim) p.anim.cancel();
-  p.anim = p.el.animate([{fillOpacity:p.peak},{fillOpacity:p.peak*0.25},{fillOpacity:p.peak}],
+  // The trough is shallow (0.45, not near-zero) because the fill now carries
+  // INFORMATION - green scored, grey did not - and information must not blink
+  // in and out. It still halves in brightness, which is plenty of breath.
+  p.anim = p.el.animate([{fillOpacity:p.peak},{fillOpacity:p.peak*0.45},{fillOpacity:p.peak}],
                         {duration:ms, iterations:Infinity, easing:'ease-in-out'});
 }
 
@@ -438,6 +457,9 @@ function normalise(raw){
   if(raw==null) return null;
   if(typeof raw==='string') return parseNotation(raw);
   const o=raw;
+  // NB: o.value is a long-standing alias for the segment NUMBER, which is why the
+  // scored/none flag is called 'verdict' on the wire and not 'value'.
+  const verdict = (o.verdict==='scored'||o.verdict==='none') ? o.verdict : undefined;
   const seg=o.segment ?? o.number ?? o.value ?? o.field ?? o.sector;
   let ring=o.ring ?? o.bed ?? o.area;
   const mult=o.multiplier ?? o.mult ?? o.factor;
@@ -447,7 +469,7 @@ function normalise(raw){
   const n=parseInt(seg,10);
   if(n===25||n===50||String(ring).toUpperCase()==='BULL'){
     const dbl=(n===50)||mult===2||String(ring).toUpperCase()==='DBULL';
-    return dbl?{segment:25,ring:'DBULL',score:50}:{segment:25,ring:'BULL',score:25};
+    return dbl?{segment:25,ring:'DBULL',score:50,verdict}:{segment:25,ring:'BULL',score:25,verdict};
   }
   ring=String(ring??'S').toUpperCase();
   if(['IS','INNER','SINGLE_INNER'].includes(ring)) ring='SI';
@@ -456,7 +478,7 @@ function normalise(raw){
   if(ring==='DOUBLE') ring='D';
   if(!['S','SI','D','T'].includes(ring)) ring='S';
   const m2 = ring==='T'?3:ring==='D'?2:1;
-  return {segment:n,ring,score: typeof o.score==='number'?o.score:n*m2};
+  return {segment:n,ring,score: typeof o.score==='number'?o.score:n*m2,verdict};
 }
 
 window.dartOverlay={
@@ -512,10 +534,11 @@ if(CFG.demo){
     if(turn.length>=CFG.maxDarts){ clearBoard(); return; }
     const ring=RINGS[Math.floor(Math.random()*RINGS.length)];
     const seg=SEG[Math.floor(Math.random()*20)];
+    const verdict=Math.random()<0.6?'scored':'none';   // exercise both bed colours
     window.dartOverlay.throwDart(
-      ring==='BULL'?{segment:25,ring:'BULL'}:
-      ring==='DBULL'?{segment:25,ring:'DBULL'}:
-      ring==='MISS'?{segment:seg,ring:'MISS'}:{segment:seg,ring});
+      ring==='BULL'?{segment:25,ring:'BULL',verdict}:
+      ring==='DBULL'?{segment:25,ring:'DBULL',verdict}:
+      ring==='MISS'?{segment:seg,ring:'MISS'}:{segment:seg,ring,verdict});
   },1500);
 } else if(CFG.ws){ connectWS(CFG.ws); }
   else if(CFG.sse){ connectSSE(CFG.sse); }
