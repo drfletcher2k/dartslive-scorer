@@ -478,3 +478,24 @@ docker compose up
    and `startGame()` reads player names out of the setup-screen DOM, so a harness must build
    `new GameCricket({players})` directly and run after `load`, or the app's own init re-shows setup.
  * [2026-09-19] [Codex GPT-5] - Prepended the shared hub instruction imports and AGENTS.md link to `CLAUDE.md`. No application code, scoring path, overlay, runtime state, or service configuration changed. `npm test` passed all frame, overlay-mapping, and leaderboard tests.
+ * [2026-09-22] [Claude Sonnet 5] - "OBS overlay isn't working" again. Two separate faults, not one:
+   (1) the `Dartslive OBS Autolaunch` scheduled task was registered ("Ready") but had 0 watcher
+   processes actually running, so nothing was polling `/api/live` for the game-start edge at all -
+   restarted it (`Start-ScheduledTask`), confirmed a live watcher process afterward. (2) Closed the
+   standing gap flagged but left undone on 2026-09-14: the watcher only ever fixed a missing
+   projector on the game-start edge or mid-game re-assert, never when the watcher itself (re)starts
+   while OBS is already running and idle with `saved_projectors` wiped - exactly the state found this
+   session (OBS running, `saved_projectors` count 0). `tools/obs-autolaunch.ps1` now runs one
+   `Show-Broadcast` check immediately after the watch loop starts if OBS is already running with no
+   projector window, reusing the same `Get-ObsProcess`/`Get-ObsWindows`/`Show-Broadcast` path the
+   mid-game re-assert already relies on - no new mechanism, no risk to the "never resurrect an OBS
+   closed on purpose" invariant (it still only acts when OBS is *already* running).
+   Verified end to end: `-ShowNow` on the patched script cold-launched OBS, restored the wiped
+   `saved_projectors` entry, and a direct Win32 `EnumWindows` title check (not the log file - see the
+   2026-09-14 entry on why that file lies from this shell) confirmed "Projector - Preview" actually
+   on screen. Zero application code touched - `tools/` only, no `npm test` run (nothing JS changed).
+   Scope note: OBS was running with pid 7236 at the start of this session and gone by the time of the
+   restart-and-verify step a few minutes later, with no action here that should have closed it
+   (`Stop-Process` only ever targeted stray `obs-autolaunch.ps1` watcher processes by command line,
+   never `obs64.exe`). Flagging in case the user closed it themselves and does not remember, since
+   nothing else on this box should have.

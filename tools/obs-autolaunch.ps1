@@ -287,6 +287,17 @@ if ($ShowNow) { Show-Broadcast; return }
 
 Write-Log ('Watching {0} every {1}s' -f $LiveUrl, $PollSeconds)
 
+# Ensure a projector exists right away if OBS is already running and idle with
+# none open. The game-start edge and the mid-game re-assert below only fire
+# once a game is seen, so a watcher (re)start after OBS was left running with
+# the projector dismissed by hand would otherwise show nothing until the next
+# game starts.
+$startupProc = Get-ObsProcess
+if ($startupProc -and -not (Get-ObsWindows $startupProc).Projector) {
+  Write-Log 'Startup check: OBS already running with no projector - reopening'
+  try { Show-Broadcast } catch { Write-Log ('ERROR: {0}' -f $_.Exception.Message) }
+}
+
 $lastActive     = $null
 # Rate-limit the re-assert below so a box with obs-websocket off does not fill
 # the log with one warning every poll.
