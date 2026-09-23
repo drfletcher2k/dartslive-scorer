@@ -28,6 +28,7 @@ const CERT_FILE  = path.join(CERT_DIR, 'cert.pem');
 const KEY_FILE   = path.join(CERT_DIR, 'key.pem');
 const DARTBOARD_OVERLAY_FILE = path.join(__dirname, 'dartboard-overlay.html');
 const COLUMN_OVERLAY_FILE    = path.join(__dirname, 'overlay.html');
+const CLOCK_OVERLAY_FILE     = path.join(__dirname, 'clock.html');
 
 // ---------------------------------------------------------------------------
 // Home Assistant LED ring integration (optional — no-ops if unconfigured)
@@ -280,6 +281,9 @@ httpApp.get('/overlay.html', (req, res) => {
 });
 httpApp.get(['/overlay', '/dartboard-overlay.html'], (req, res) => {
   res.sendFile(DARTBOARD_OVERLAY_FILE);
+});
+httpApp.get('/clock.html', (req, res) => {
+  res.sendFile(CLOCK_OVERLAY_FILE);
 });
 httpApp.use((req, res) => {
   const host = (req.headers.host || '').replace(/:.*/, '');

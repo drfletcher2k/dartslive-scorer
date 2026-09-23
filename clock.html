@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dartslive Clock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800;900&display=swap" rel="stylesheet">
+<style>
+  /* Clock for OBS — transparent, fills whatever size the browser source is.
+     Palette and font match overlay.html. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: transparent; overflow: hidden; }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+    font-weight: 900;
+    font-size: min(75vh, 34vw);
+    line-height: 1;
+    color: #e8f0fe;
+    text-shadow: 0 0 0.12em rgba(0,180,224,0.35), 0 0.03em 0.06em rgba(0,0,0,0.8);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+</style>
+</head>
+<body>
+<div id="clock"></div>
+<script>
+'use strict';
+const el = document.getElementById('clock');
+function tick() {
+  el.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  setTimeout(tick, 1000 - (Date.now() % 1000));
+}
+tick();
+</script>
+</body>
+</html>
