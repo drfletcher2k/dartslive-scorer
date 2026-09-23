@@ -1,5 +1,7 @@
 # AGENTS.md: dartslive-scorer
 
+> Hub rules first: read `C:\AI-Hub\AGENTS.md`, then this file, then `docs/agent/STATUS.md`. (Codex and Gemini do not load the hub file automatically.)
+
 ## Project Context & Ownership
 - Canonical path: `C:\AI-Hub\projects\dartslive-scorer` on `DESKTOP-1O08HKV`.
 - Purpose: live DARTSLIVE Home scoring app, leaderboard API, OBS overlays, and optional Home Assistant/WLED winner hooks.
