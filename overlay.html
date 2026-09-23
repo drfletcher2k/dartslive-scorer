@@ -342,6 +342,40 @@
   table.ckt-marks tr.pl.active { opacity: 1; }
   table.ckt-marks tr.pl.active td.nm { color: var(--pc); }
 
+  /* ---- record chance: thrower can finish inside the Top 3 lowest rounds ---- */
+  #chance { flex-shrink: 0; margin-top: auto; }
+  #chance:not(:empty) + #now { margin-top: 0; }
+  #chance:empty { display: none; }
+  .ov-chance {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.7rem 1rem;
+    border: 2px solid var(--yellow);
+    border-radius: 0.7rem;
+    color: var(--yellow);
+    text-transform: uppercase;
+    animation: chance-pulse 1.1s ease-in-out infinite;
+  }
+  .ov-chance .big {
+    font-family: var(--font-score);
+    font-size: 2.3rem;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: 0.03em;
+  }
+  .ov-chance .small {
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: var(--text);
+  }
+  @keyframes chance-pulse {
+    0%, 100% { background: rgba(255,204,0,0.06); box-shadow: 0 0 0 0 var(--yellow-glow); }
+    50%      { background: rgba(255,204,0,0.2);  box-shadow: 0 0 1.4rem 0.2rem var(--yellow-glow); }
+  }
+
   /* ---- now throwing banner (bottom) ---- */
   #now { margin-top: auto; flex-shrink: 0; }
   #now:empty { display: none; }
@@ -651,22 +685,41 @@ function renderNow(data) {
     + '</div>';
 }
 
+// Separate element so the pulse keeps running smoothly while darts land
+let prevChanceKey = null;
+function renderChance(data) {
+  const el = document.getElementById('chance');
+  const c = data.recordChance;
+  const key = c ? [c.rank, c.tie, c.rounds].join(':') : null;
+  if (key === prevChanceKey) return;
+  prevChanceKey = key;
+  if (!c) { el.innerHTML = ''; return; }
+  const small = c.isRecord
+    ? 'Finish now · ' + c.rounds + ' rounds'
+    : 'Finish now for #' + c.rank + (c.tie ? ' (tie)' : '') + ' · ' + c.rounds + ' rounds';
+  el.innerHTML = '<div class="ov-chance"><span class="big">'
+    + (c.isRecord ? 'New record in play' : 'Top 3 in play') + '</span>'
+    + '<span class="small">' + esc(small) + '</span></div>';
+}
+
 function render(data) {
   const root = document.getElementById('root');
   if (!data || !data.active) {
     root.innerHTML = '';
     prevNowKey = null;
+    prevChanceKey = null;
     prevDartKeys = [];
     return;
   }
   if (!document.getElementById('board')) {
-    root.innerHTML = '<div id="board"></div><div id="now"></div>';
+    root.innerHTML = '<div id="board"></div><div id="chance"></div><div id="now"></div>';
   }
   const s = data.state;
   const t = turnDarts(s);
   const landed = landedFlags(t.darts, t.stale);
   document.getElementById('board').innerHTML =
     data.type === 'Game01' ? renderX01(data, landed) : renderCricket(data, landed);
+  renderChance(data);
   renderNow(data);
 }
 

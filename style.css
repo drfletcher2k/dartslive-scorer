@@ -14,7 +14,7 @@
 
   /* Text */
   --text:         #e8f0fe;
-  --muted:        #4e6a8a;
+  --muted:        #7890ae;
 
   /* Accent — electric blue (brand, selections) */
   --accent:       #00b4e0;
@@ -309,7 +309,7 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 }
 
 .lb-title {
-  font-size: 9px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 2px;
   color: var(--muted);
@@ -319,7 +319,7 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 
 .lb-eligibility {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   text-align: center;
   margin: -5px 0 8px;
 }
@@ -331,24 +331,35 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 }
 
 .lb-table th {
-  font-size: 9px;
+  font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
   color: var(--muted);
   text-align: left;
-  padding: 3px 5px;
+  padding: 3px 3px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 
 .lb-table td {
-  padding: 6px 5px;
+  padding: 6px 3px;
   border-bottom: 1px solid rgba(29,45,69,0.5);
 }
 
 .lb-rank { color: var(--muted); width: 16px; }
 .lb-name { font-weight: 600; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-win-pct { text-align: right; }
+.lb-form { white-space: nowrap; text-align: center; }
+.lb-form-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 1px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.lb-form-dot.w { background: var(--green); box-shadow: 0 0 4px var(--green-glow); }
+.lb-form-dot.l { background: transparent; border: 1.5px solid #e88484; }
 .lb-ratio { font-family: var(--font-score); font-weight: 700; font-size: 13px; text-align: right; }
 .lb-pos   { color: var(--green); }
 .lb-neg   { color: var(--muted); }
@@ -389,14 +400,14 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 
 .lowest-rounds-dates {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.35;
   padding: 0 5px 6px;
   text-align: center;
 }
 
 .setup-section-label {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 2px;
   color: var(--muted);
@@ -1049,7 +1060,7 @@ table.cricket-table {
 }
 
 .cricket-side-label {
-  font-size: 9px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 2px;
   color: var(--muted);

@@ -36,7 +36,7 @@
           </div>
           <table class="lb-table">
             <thead>
-              <tr><th>#</th><th>Player</th><th>W</th><th>GP</th><th>Win %</th><th>Rating</th></tr>
+              <tr><th>#</th><th>Player</th><th>W</th><th>GP</th><th>Win %</th><th>Last 5</th><th>Rating</th></tr>
             </thead>
             <tbody id="lb-tbody"></tbody>
           </table>
@@ -62,11 +62,11 @@
         <div>
           <div class="setup-section-label">Game Type</div>
           <div class="game-type-row">
+            <button class="game-type-btn active" data-type="Cutthroat">Cutthroat</button>
+            <button class="game-type-btn" data-type="Cricket">Cricket</button>
             <button class="game-type-btn" data-type="301">301</button>
             <button class="game-type-btn" data-type="501">501</button>
             <button class="game-type-btn" data-type="701">701</button>
-            <button class="game-type-btn" data-type="Cricket">Cricket</button>
-            <button class="game-type-btn active" data-type="Cutthroat">Cutthroat</button>
           </div>
         </div>
 
@@ -78,7 +78,7 @@
         </div>
 
         <!-- 01 options -->
-        <div id="options-01-section">
+        <div id="options-01-section" style="display:none">
           <div class="setup-section-label">01 Options</div>
           <div class="options-row">
             <label class="checkbox-label">
@@ -992,7 +992,8 @@ function pushLive() {
   if (!app.game) return postLive({ active: false });
   const g = app.game.toJSON();
   // Drop snapshots — the undo stack is large and the overlay never needs it
-  postLive({ active: true, type: g.type, options: g.options, state: g.state });
+  const recordChance = g.type === 'Game01' ? null : app.recordChance;
+  postLive({ active: true, type: g.type, options: g.options, state: g.state, recordChance });
 }
 
 // ---------------------------------------------------------------------------
@@ -1647,11 +1648,13 @@ function updateRecordChance(s) {
     && (top.length < 3 || rounds <= top[2])
     && canWinThisTurn(s, app.game instanceof GameCutthroatCricket);
   banner.hidden = !inPlay;
+  app.recordChance = null;
   if (!inPlay) return;
 
   const rank = top.filter(r => r < rounds).length + 1;
   const tie = top.includes(rounds);
-  banner.textContent = rank === 1 && !tie
+  app.recordChance = { rank, tie, rounds, isRecord: rank === 1 && !tie };
+  banner.textContent = app.recordChance.isRecord
     ? `New record in play · finish in ${rounds} rounds`
     : `Top 3 in play · finish for #${rank}${tie ? ' (tie)' : ''} · ${rounds} rounds`;
 }
@@ -2204,6 +2207,12 @@ function computeLeaderboard(history) {
       ...p,
       winPercentage: p.games > 0 ? (p.wins / p.games) * 100 : 0,
       ratio: p.expected > 0 ? p.wins / p.expected : 0,
+      // Oldest to newest, so the rightmost dot is the latest game
+      last5: history
+        .filter(g => g.players.includes(p.name))
+        .sort((a, b) => a.ts - b.ts)
+        .slice(-5)
+        .map(g => g.winner === p.name),
     }))
     .sort((a, b) => b.ratio - a.ratio || b.wins - a.wins);
 }
@@ -2290,6 +2299,8 @@ async function renderLeaderboard() {
       `<td>${p.wins}</td>` +
       `<td>${p.games}</td>` +
       `<td class="lb-win-pct">${winPercentageDisplay}</td>` +
+      `<td class="lb-form" aria-label="Last 5: ${p.last5.filter(Boolean).length} won, ${p.last5.filter(w => !w).length} lost">` +
+        p.last5.map(w => `<span class="lb-form-dot ${w ? 'w' : 'l'}"></span>`).join('') + `</td>` +
       `<td class="${cls}">${ratioDisplay}</td>`;
     tbody.appendChild(tr);
   });
