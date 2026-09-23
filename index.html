@@ -42,9 +42,8 @@
           </table>
           <div class="lb-empty" id="lb-empty">No games recorded yet</div>
           <div id="lowest-rounds-section" style="display:none">
-            <div class="lb-title" style="margin-top:14px">Lowest Rounds To Victory</div>
-            <div id="lowest-rounds-content" class="lowest-rounds-row"></div>
-            <div id="lowest-rounds-dates" class="lowest-rounds-dates"></div>
+            <div class="lb-title" style="margin-top:14px">Top 3 Lowest Rounds To Victory</div>
+            <div id="lowest-rounds-content"></div>
           </div>
         </div>
       </div>
@@ -193,6 +192,7 @@
 
       <!-- Turn label -->
       <div class="cricket-side-label" id="ckt-turn-label">Turn</div>
+      <div class="record-chance" id="ckt-record-chance" hidden></div>
 
       <!-- Current turn darts — vertical column -->
       <div class="cricket-side-label">THIS TURN</div>
@@ -1594,10 +1594,74 @@ function updateCricketGrid() {
   tbody.appendChild(scoreRow);
 }
 
+// ---------------------------------------------------------------------------
+// Record chance — pulse a banner when the player at the oche can still win
+// this turn in few enough rounds to make the Top 3 Lowest Rounds list.
+// Mirrors GameCricket / GameCutthroatCricket scoring on a throwaway copy so
+// the live game is never touched.
+// ---------------------------------------------------------------------------
+const RECORD_TARGETS = CRICKET_NUMBERS.flatMap(n => (n === 25 ? [1, 2] : [1, 2, 3]).map(m => [n, m]));
+
+function canWinThisTurn(s, isCutthroat) {
+  const pi = s.currentPlayerIndex;
+  const start = s.players.map(p => ({ marks: { ...p.marks }, score: p.score }));
+
+  const wins = players => {
+    const me = players[pi];
+    if (!CRICKET_NUMBERS.every(n => me.marks[n] >= 3)) return false;
+    const opps = players.filter((_, i) => i !== pi);
+    return isCutthroat
+      ? opps.every(p => p.score >= me.score)
+      : me.score >= opps.reduce((max, p) => Math.max(max, p.score), 0);
+  };
+  const dartsToClose = players => CRICKET_NUMBERS.reduce((sum, n) =>
+    sum + Math.ceil(Math.max(0, 3 - players[pi].marks[n]) / (n === 25 ? 2 : 3)), 0);
+
+  const search = (players, dartsLeft) => {
+    if (dartsToClose(players) > dartsLeft) return false;
+    for (const [n, m] of RECORD_TARGETS) {
+      const next = players.map(p => ({ marks: { ...p.marks }, score: p.score }));
+      const me = next[pi];
+      const prev = me.marks[n];
+      me.marks[n] += m;
+      const scoring = Math.max(0, me.marks[n] - 3) - Math.max(0, prev - 3);
+      const open = next.filter((p, i) => i !== pi && p.marks[n] < 3);
+      if (scoring > 0 && open.length) {
+        if (isCutthroat) open.forEach(p => { p.score += scoring * n; });
+        else me.score += scoring * n;
+      }
+      if (wins(next)) return true;
+      if (dartsLeft > 1 && search(next, dartsLeft - 1)) return true;
+    }
+    return false;
+  };
+  return search(start, 3 - s.currentTurn.dartCount);
+}
+
+function updateRecordChance(s) {
+  const banner = document.getElementById('ckt-record-chance');
+  if (!banner) return;
+  const top = app.lowestRounds;
+  const rounds = Math.floor(s.totalTurns / s.players.length) + 1;
+  const inPlay = s.phase !== 'won' && Array.isArray(top)
+    && (top.length < 3 || rounds <= top[2])
+    && canWinThisTurn(s, app.game instanceof GameCutthroatCricket);
+  banner.hidden = !inPlay;
+  if (!inPlay) return;
+
+  const rank = top.filter(r => r < rounds).length + 1;
+  const tie = top.includes(rounds);
+  banner.textContent = rank === 1 && !tie
+    ? `New record in play · finish in ${rounds} rounds`
+    : `Top 3 in play · finish for #${rank}${tie ? ' (tie)' : ''} · ${rounds} rounds`;
+}
+
 function updateCricketSide() {
   const s = app.game.state;
   const turn = s.currentTurn;
   const bleConnected = app.ble && app.ble.connected;
+
+  updateRecordChance(s);
 
   // Current player label
   const lbl = document.getElementById('ckt-turn-label');
@@ -2144,36 +2208,49 @@ function computeLeaderboard(history) {
     .sort((a, b) => b.ratio - a.ratio || b.wins - a.wins);
 }
 
+// Distinct round counts, fewest first, each with the games that hit it. Ties
+// share a rank, so "top 3" means the three lowest counts ever reached.
+function lowestRoundGroups(history) {
+  const groups = [];
+  history
+    .filter(g => g.rounds != null && g.winner)
+    .sort((a, b) => a.rounds - b.rounds || a.ts - b.ts)
+    .forEach(g => {
+      const group = groups.find(x => x.rounds === g.rounds);
+      if (group) group.games.push(g);
+      else groups.push({ rounds: g.rounds, games: [g] });
+    });
+  return groups.slice(0, 3);
+}
+
 function renderLowestRounds(history) {
   const section = document.getElementById('lowest-rounds-section');
   const content = document.getElementById('lowest-rounds-content');
-  const dates = document.getElementById('lowest-rounds-dates');
-  if (!section || !content || !dates) return;
+  if (!section || !content) return;
 
-  const completedGames = history.filter(g => g.rounds != null);
-  const best = completedGames.reduce((min, g) => (!min || g.rounds < min.rounds) ? g : min, null);
+  const groups = lowestRoundGroups(history);
+  app.lowestRounds = groups.map(g => g.rounds);
 
-  if (!best) {
+  if (!groups.length) {
     section.style.display = 'none';
     return;
   }
 
-  const tiedGames = completedGames.filter(g => g.rounds === best.rounds);
   const formatDate = ts => new Date(ts).toLocaleDateString(undefined, {
     month: 'short', day: 'numeric', year: 'numeric'
   });
-  const winners = new Set(tiedGames.map(g => g.winner));
-  const occurrences = tiedGames.map(g => {
-    const date = formatDate(g.ts);
-    return winners.size > 1 ? `${g.winner} - ${date}` : date;
-  });
-
   section.style.display = '';
-  const pc = getPlayerColor(best.winner, 0);
-  content.innerHTML =
-    `<span class="lr-name" style="color:${pc.color}">${escHtml(best.winner)}</span>` +
-    `<span class="lr-count">${best.rounds}</span>`;
-  dates.textContent = `Achieved: ${[...new Set(occurrences)].join(' / ')}`;
+  content.innerHTML = groups.map((group, i) => {
+    const names = [...new Set(group.games.map(g => g.winner))];
+    const nameHtml = names.map((name, j) =>
+      `<span style="color:${getPlayerColor(name, j).color}">${escHtml(name)}</span>`).join(', ');
+    const dates = [...new Set(group.games.map(g =>
+      names.length > 1 ? `${g.winner} ${formatDate(g.ts)}` : formatDate(g.ts)))].join(' / ');
+    return `<div class="lowest-rounds-row">` +
+      `<span class="lr-name"><span class="lr-rank">#${i + 1}</span> ${nameHtml}</span>` +
+      `<span class="lr-count">${group.rounds}</span></div>` +
+      `<div class="lowest-rounds-dates">${escHtml(dates)}</div>`;
+  }).join('');
 }
 
 async function renderLeaderboard() {

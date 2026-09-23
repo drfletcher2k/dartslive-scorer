@@ -377,8 +377,9 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100px;
+  max-width: 80%;
 }
+.lr-rank { color: var(--muted); margin-right: 4px; }
 .lr-count {
   font-family: var(--font-score);
   font-weight: 700;
@@ -1062,6 +1063,26 @@ table.cricket-table {
   letter-spacing: 1px;
   line-height: 1.1;
   transition: color 0.3s;
+}
+
+/* Record chance — the active player can finish in Top 3 lowest rounds */
+.record-chance {
+  font-family: var(--font-score);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--yellow);
+  background: rgba(255,204,0,0.08);
+  border: 1.5px solid var(--yellow);
+  border-radius: 10px;
+  padding: 6px 10px;
+  animation: record-chance-pulse 1.1s ease-in-out infinite;
+}
+.record-chance[hidden] { display: none; }
+@keyframes record-chance-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--yellow-glow); background: rgba(255,204,0,0.08); }
+  50%      { box-shadow: 0 0 18px 4px var(--yellow-glow); background: rgba(255,204,0,0.2); }
 }
 
 /* ---- Featured last-throw zone ---- */

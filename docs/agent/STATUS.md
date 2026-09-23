@@ -7,6 +7,9 @@ _Overwrite this file at the end of every session. Max 25 lines. History goes in 
 - New `clock.html` overlay served at `http://127.0.0.1:3181/clock.html` (route added in server.js, verified on spare port).
 - OBS scene `Darts` has a `Clock` browser source (208x90 at x=480,y=0). Backup: `Untitled.json.bak-20260923-preclock`.
 
+- Home screen shows Top 3 Lowest Rounds (ported from stash@{0}; rest of that stash - Last 5 column, Cutthroat default - left unapplied).
+- Cricket side panel pulses a yellow banner when the active player can still win this turn inside the Top 3 rounds (`canWinThisTurn` in index.html; scorer.js untouched).
+
 ## In Progress
 - (none)
 
