@@ -499,3 +499,8 @@ docker compose up
    (`Stop-Process` only ever targeted stray `obs-autolaunch.ps1` watcher processes by command line,
    never `obs64.exe`). Flagging in case the user closed it themselves and does not remember, since
    nothing else on this box should have.
+
+
+## 2026-09-24 Claude: home screen widened, J Bone merged
+- Setup screen moved to a 3-column grid (max 1840px); lowest rounds moved out of #cricket-leaderboard into .setup-records-panel; game types stack vertically. Verified at 1920x1080, no overflow; npm test pass.
+- data/history.json: the one "J Bone" game renamed to "J-Bone" (backup .bak-20260924-jbone).

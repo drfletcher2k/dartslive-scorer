@@ -266,7 +266,7 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 32px;
+  padding: 24px 48px;
   overflow: hidden;
   background: radial-gradient(ellipse 80% 50% at 50% 0%,
     rgba(0,180,224,0.07) 0%, transparent 60%);
@@ -274,11 +274,11 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 
 .setup-inner {
   width: 100%;
-  max-width: 960px;
+  max-width: 1840px;
   display: grid;
-  grid-template-columns: 1fr 2fr;
+  grid-template-columns: 1.2fr 1fr 0.8fr;
   gap: 0;
-  align-items: stretch;
+  align-items: center;
 }
 
 .setup-logo-panel {
@@ -286,8 +286,7 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   flex-direction: column;
   align-items: center;
   gap: 20px;
-  padding: 24px 32px 24px 16px;
-  border-right: 1px solid var(--border);
+  padding: 24px 40px 24px 0;
   overflow: hidden;
   min-height: 0;
 }
@@ -295,10 +294,26 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 .setup-controls {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 24px 16px 24px 40px;
+  gap: 24px;
+  padding: 0 40px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
   justify-content: center;
 }
+
+.setup-records-panel {
+  padding: 24px 0 24px 40px;
+  min-width: 0;
+}
+
+/* Game types stack in a narrow column beside the player list */
+.setup-pick-row {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+.setup-game-type { flex: 0 0 clamp(130px, 9vw, 190px); }
+.setup-players   { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 /* ── Cricket Leaderboard ─────────────────────────────── */
 #cricket-leaderboard {
@@ -309,7 +324,8 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 }
 
 .lb-title {
-  font-size: 11px;
+  font-size: clamp(11px, 0.85vw, 16px);
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 2px;
   color: var(--muted);
@@ -319,19 +335,19 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 
 .lb-eligibility {
   color: var(--muted);
-  font-size: 11px;
+  font-size: clamp(11px, 0.7vw, 14px);
   text-align: center;
-  margin: -5px 0 8px;
+  margin: -5px 0 12px;
 }
 
 .lb-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: clamp(12px, 1.35vw, 28px);
 }
 
 .lb-table th {
-  font-size: 11px;
+  font-size: clamp(11px, 0.85vw, 16px);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--muted);
@@ -342,25 +358,25 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 }
 
 .lb-table td {
-  padding: 6px 3px;
+  padding: clamp(6px, 0.6vw, 12px) 4px;
   border-bottom: 1px solid rgba(29,45,69,0.5);
 }
 
-.lb-rank { color: var(--muted); width: 16px; }
-.lb-name { font-weight: 600; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-rank { color: var(--muted); width: 1.4em; }
+.lb-name { font-weight: 700; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-win-pct { text-align: right; }
 .lb-form { white-space: nowrap; text-align: center; }
 .lb-form-dot {
   display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin: 0 1px;
+  width: 0.55em;
+  height: 0.55em;
+  margin: 0 0.1em;
   border-radius: 50%;
   vertical-align: middle;
 }
 .lb-form-dot.w { background: var(--green); box-shadow: 0 0 4px var(--green-glow); }
 .lb-form-dot.l { background: transparent; border: 1.5px solid #e88484; }
-.lb-ratio { font-family: var(--font-score); font-weight: 700; font-size: 13px; text-align: right; }
+.lb-ratio { font-family: var(--font-score); font-weight: 700; font-size: 1.15em; text-align: right; }
 .lb-pos   { color: var(--green); }
 .lb-neg   { color: var(--muted); }
 
@@ -379,12 +395,12 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 6px 5px;
+  padding: 14px 5px 4px;
   border-top: 1px solid var(--border);
 }
 .lr-name {
-  font-weight: 600;
-  font-size: 12px;
+  font-weight: 700;
+  font-size: clamp(13px, 1.35vw, 26px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -394,20 +410,21 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 .lr-count {
   font-family: var(--font-score);
   font-weight: 700;
-  font-size: 18px;
+  font-size: clamp(20px, 2.6vw, 52px);
+  line-height: 1;
   color: var(--yellow);
 }
 
 .lowest-rounds-dates {
   color: var(--muted);
-  font-size: 11px;
+  font-size: clamp(11px, 0.85vw, 16px);
   line-height: 1.35;
-  padding: 0 5px 6px;
-  text-align: center;
+  padding: 0 5px 14px;
 }
 
 .setup-section-label {
-  font-size: 11px;
+  font-size: clamp(11px, 0.8vw, 15px);
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 2px;
   color: var(--muted);
@@ -417,16 +434,16 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 /* Game type row */
 .game-type-row {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .game-type-btn {
-  flex: 1;
   font-family: var(--font-score);
-  font-size: 20px;
+  font-size: clamp(20px, 1.5vw, 30px);
   font-weight: 800;
   letter-spacing: 1px;
-  min-height: 52px;
+  min-height: clamp(52px, 3.6vw, 68px);
   border-radius: 10px;
   border: 1.5px solid var(--border2);
 }
@@ -466,10 +483,11 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 8px 10px;
-  min-height: 44px;
+  padding: 8px 14px;
+  min-height: clamp(44px, 3.6vw, 68px);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: clamp(14px, 1.15vw, 22px);
+  font-weight: 600;
   outline: none;
   cursor: pointer;
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -491,8 +509,8 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 }
 
 .player-row .remove-btn {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: clamp(44px, 3.6vw, 68px);
+  min-width: clamp(44px, 3.6vw, 68px);
   padding: 4px;
   color: var(--red);
   border-color: var(--red);
@@ -505,8 +523,10 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   align-self: flex-start;
   color: var(--green);
   border-color: var(--green);
-  font-size: 13px;
+  font-size: clamp(13px, 0.95vw, 18px);
   font-weight: 600;
+  min-height: 48px;
+  padding: 6px 20px;
 }
 .add-player-btn:hover { background: rgba(0,217,126,0.1); border-color: var(--green); }
 
@@ -554,14 +574,14 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 /* Start button */
 .start-btn {
   font-family: var(--font-score);
-  font-size: 22px;
+  font-size: clamp(22px, 1.9vw, 36px);
   font-weight: 800;
   letter-spacing: 3px;
   text-transform: uppercase;
   background: var(--green);
   color: var(--bg);
   border-color: var(--green);
-  min-height: 58px;
+  min-height: clamp(58px, 4.4vw, 84px);
   border-radius: 12px;
   box-shadow: 0 4px 20px var(--green-glow);
 }
@@ -1695,10 +1715,15 @@ table.cricket-table {
 
   .setup-body { padding: 16px; overflow-y: auto; align-items: flex-start; }
   .setup-inner { grid-template-columns: 1fr; }
-  .setup-logo-panel { flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); padding: 16px; gap: 12px; overflow: visible; }
+  .setup-logo-panel { padding: 16px 0; overflow: visible; }
   .setup-logo-img { max-width: 80px; }
   #cricket-leaderboard { flex: 1; min-width: 180px; overflow-y: visible; }
-  .setup-controls { padding: 16px 0; justify-content: flex-start; }
+  .setup-controls { padding: 16px 0; border: none; justify-content: flex-start; }
+  .setup-records-panel { padding: 16px 0; }
+  .setup-pick-row { flex-direction: column; }
+  .setup-game-type { flex: none; width: 100%; }
+  .game-type-row { flex-direction: row; flex-wrap: wrap; }
+  .game-type-btn { flex: 1; }
 }
 
 @media (min-width: 768px) {
@@ -2271,7 +2296,8 @@ table.cricket-table {
    ============================================================ */
 .setup-logo-img {
   width: 100%;
-  max-width: 220px;
+  max-width: clamp(140px, 11vw, 220px);
+  align-self: center;
   height: auto;
   filter: drop-shadow(0 4px 32px rgba(0,180,224,0.25)) drop-shadow(0 4px 16px rgba(0,0,0,0.6));
   border-radius: 50%;
