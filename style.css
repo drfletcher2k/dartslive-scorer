@@ -327,7 +327,7 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   font-size: clamp(14px, 1.3vw, 25px);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 3px;
+  letter-spacing: 2.5px;
   color: #8fd3ea;
   text-shadow: 0 0 14px rgba(0,180,224,0.25);
   text-align: center;
