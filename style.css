@@ -324,13 +324,14 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 }
 
 .lb-title {
-  font-size: clamp(11px, 0.85vw, 16px);
-  font-weight: 600;
+  font-size: clamp(14px, 1.3vw, 25px);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 2px;
-  color: var(--muted);
+  letter-spacing: 3px;
+  color: #8fd3ea;
+  text-shadow: 0 0 14px rgba(0,180,224,0.25);
   text-align: center;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .lb-eligibility {
