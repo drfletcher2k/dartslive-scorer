@@ -7,6 +7,7 @@ _Overwrite this file at the end of every session. Max 25 lines. History goes in 
 - OBS `Darts` scene (set live via obs-websocket 2026-09-24): Browser 2 (board) 1440x1080 at x=480 filling to right edge; Clock 400x150 at x=1510,y=925. Backup: `Untitled.json.bak-20260924-preclockmove`.
 - Home screen: full-width 3 columns (leaderboard | logo + stacked game types beside players + Start | Top 3 Lowest Rounds), fonts scale with vw for 8ft viewing. Cutthroat default.
 - Record chance: scorer side panel + OBS column overlay pulse a yellow banner when the active player can win this turn inside the Top 3 rounds (`canWinThisTurn` in index.html, sent as `recordChance` on /api/live). scorer.js untouched.
+- Cricket/Cutthroat: big yellow ROUND number replaces the THIS TURN chips + Dealt total on both the OBS column overlay and the scorer side panel (chips hidden, still rendered). Hit callout still flashes each dart.
 - `--muted` raised to #7890ae and leaderboard/side labels to 11px for legibility.
 - stash@{0} (Aug) is now fully ported; safe to drop once confirmed.
 

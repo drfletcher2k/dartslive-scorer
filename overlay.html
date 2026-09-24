@@ -314,6 +314,31 @@
   }
   .ov-total b { color: var(--text); font-size: 2.2rem; font-weight: 900; }
 
+  /* ---- cricket round: big enough to read from across the room ---- */
+  .ov-round {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-score);
+    color: var(--yellow);
+    text-transform: uppercase;
+  }
+  .ov-round .lbl {
+    font-size: 3.2rem;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    line-height: 1;
+  }
+  .ov-round .num {
+    font-size: 15rem;
+    font-weight: 900;
+    line-height: 0.9;
+    text-shadow: 0 0 2rem var(--yellow-glow);
+  }
+
   /* ---- cricket marks table ---- */
   table.ckt-marks { border-collapse: collapse; width: 100%; flex-shrink: 0; }
   table.ckt-marks th, table.ckt-marks td { padding: 0.28rem 0.12rem; text-align: center; }
@@ -625,35 +650,6 @@ function verdictCls(d, cricket) {
   return worth ? 'scored-dart' : 'dead-dart';
 }
 
-function renderCricketChips(state, landed) {
-  const t = turnDarts(state);
-  const live = !t.stale;
-  let html = '<div class="ckt-col">';
-  for (let i = 0; i < 3; i++) {
-    const d = t.darts[i];
-    let cls = 'ckt-chip';
-    let word = '—', num = '';
-    if (d) {
-      const p = parseDartLabel(d.segment.label);
-      word = p.word;
-      num  = p.num;
-      if (d.win)                  cls += ' win-dart';
-      else if (d.pointsScored > 0) cls += ' scored';
-      else                         cls += ' filled ' + verdictCls(d, true);
-      if (landed[i]) cls += ' dart-landed';
-    } else if (live && i === state.currentTurn.dartCount && state.phase !== 'won') {
-      cls += ' next-slot';
-    }
-    html += '<div class="' + cls + '">'
-          + '<div class="chip-diamond"><div class="chip-svg-wrap">' + DART_SVG + '</div></div>'
-          + '<div class="chip-text">'
-          + '<span class="chip-multiplier">' + esc(word) + '</span>'
-          + '<span class="chip-number">' + esc(num) + '</span>'
-          + '</div></div>';
-  }
-  return html + '</div>';
-}
-
 function renderTurnBlock(state, boxesHtml, total, unit) {
   const t = turnDarts(state);
   const label = t.stale && t.name
@@ -696,8 +692,7 @@ function renderCricket(data, landed) {
   const round = Math.floor((s.totalTurns || 0) / s.players.length) + 1;
 
   let html = '<div class="ov-head"><div class="ov-title">'
-           + (cutthroat ? 'Cutthroat' : 'Cricket') + '</div>'
-           + '<div class="ov-sub">Round ' + round + '</div></div>';
+           + (cutthroat ? 'Cutthroat' : 'Cricket') + '</div></div>';
 
   html += '<table class="ckt-marks"><thead><tr><th></th>';
   CRICKET_NUMBERS.forEach(n => { html += '<th>' + (n === 25 ? 'B' : n) + '</th>'; });
@@ -716,9 +711,9 @@ function renderCricket(data, landed) {
   });
   html += '</tbody></table>';
 
-  const t = turnDarts(s);
-  const total = t.darts.reduce((sum, d) => sum + (d.pointsScored || 0), 0);
-  return html + renderTurnBlock(s, renderCricketChips(s, landed), total, cutthroat ? 'Dealt' : 'Points');
+  // The current round replaces the turn chips; each dart still flashes in #hit
+  return html + '<div class="ov-round"><div class="lbl">Round</div>'
+       + '<div class="num">' + round + '</div></div>';
 }
 
 // The banner lives outside the rebuilt board so its flash isn't restarted by
