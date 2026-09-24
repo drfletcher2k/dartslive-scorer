@@ -20,7 +20,9 @@
   #wrap{position:relative;width:min(100vw,100vh);height:min(100vw,100vh)}
 
   /* ---------- environment: dark tech volume the board sits in ---------- */
-  #env{position:absolute;inset:-14%;pointer-events:none}
+  /* Vertically overshoot the board by 14%; horizontally stretch to the page edges
+     so a source wider than it is tall has no empty strips at the sides. */
+  #env{position:absolute;top:-14%;bottom:-14%;left:min(-14%, calc((100% - 100vw) / 2));right:min(-14%, calc((100% - 100vw) / 2));pointer-events:none}
   #env.off{display:none}
   #env .base{
     position:absolute;inset:0;

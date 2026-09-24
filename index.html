@@ -99,6 +99,10 @@
           <div class="lb-title">Top 3 Lowest Rounds To Victory</div>
           <div id="lowest-rounds-content"></div>
         </div>
+        <div id="top-mpr-section" style="display:none">
+          <div class="lb-title">Top 3 Marks Per Round</div>
+          <div id="top-mpr-content"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -185,6 +189,10 @@
   <div class="cricket-layout">
     <!-- Grid: table -->
     <div class="cricket-grid">
+      <div class="hit-callout" id="hit-callout" aria-live="polite">
+        <div class="hc-main"></div>
+        <div class="hc-sub"></div>
+      </div>
       <div class="cricket-table-wrap">
         <table class="cricket-table" id="cricket-table">
           <thead id="cricket-thead"></thead>
@@ -1567,6 +1575,8 @@ function updateCricketGrid() {
   // Build body rows
   const tbody = document.getElementById('cricket-tbody');
   tbody.innerHTML = '';
+  const prevMarks = app._cktPrevMarks || {};
+  const nextMarks = {};
 
   numbers.forEach(n => {
     const tr = document.createElement('tr');
@@ -1577,10 +1587,13 @@ function updateCricketGrid() {
     const markCells = s.players.map((p, i) => {
       const pc = getPlayerColor(p.name, i);
       const isActive = i === s.currentPlayerIndex && s.phase !== 'won';
-      const style = isActive ? `background:${pc.dim};color:${pc.color}` : `color:${pc.color}`;
-      const cls = 'marks-cell' + (isActive ? '' : ' ckt-inactive-cell');
+      const style = isActive ? activeColumnStyle(pc) : `color:${pc.color}`;
       const rawMarks = p.marks[n];
-      return `<td class="${cls}" style="${style}">${GameCricket.marksDisplay(rawMarks)}</td>`;
+      const key = i + ':' + n;
+      const popped = rawMarks > (prevMarks[key] || 0);
+      nextMarks[key] = rawMarks;
+      const cls = 'marks-cell' + (isActive ? '' : ' ckt-inactive-cell') + (popped ? ' mark-pop' : '');
+      return `<td class="${cls}" style="${style}">${cricketMarkSvg(rawMarks)}</td>`;
     }).join('');
     tr.innerHTML = `<td class="num-col">${label}</td>` + markCells;
     tbody.appendChild(tr);
@@ -1592,13 +1605,137 @@ function updateCricketGrid() {
   const scoreCells = s.players.map((p, i) => {
     const pc = getPlayerColor(p.name, i);
     const isActive = i === s.currentPlayerIndex && s.phase !== 'won';
-    const style = isActive ? `color:${pc.color};font-weight:900` : `color:${pc.color}`;
+    const style = isActive ? `${activeColumnStyle(pc)};font-weight:900` : `color:${pc.color}`;
     const cls = isActive ? '' : 'ckt-inactive-cell';
     return `<td class="${cls}" style="${style}">${p.score}</td>`;
   }).join('');
   const ptsLabel = (app.game instanceof GameCutthroatCricket) ? 'PENALTY' : 'PTS';
   scoreRow.innerHTML = `<td>${ptsLabel}</td>` + scoreCells;
   tbody.appendChild(scoreRow);
+
+  // Live marks-per-round row
+  const stats = cricketStats(s);
+  const mprRow = document.createElement('tr');
+  mprRow.className = 'mpr-row';
+  mprRow.innerHTML = '<td>MPR</td>' + s.players.map((p, i) => {
+    const pc = getPlayerColor(p.name, i);
+    const isActive = i === s.currentPlayerIndex && s.phase !== 'won';
+    const style = isActive ? activeColumnStyle(pc) : `color:${pc.color}`;
+    const cls = isActive ? '' : 'ckt-inactive-cell';
+    return `<td class="${cls}" style="${style}">${formatMpr(stats[i])}</td>`;
+  }).join('');
+  tbody.appendChild(mprRow);
+
+  app._cktPrevMarks = nextMarks;
+}
+
+// Solid tint plus side rails in the player's colour, so the column being
+// thrown at reads from across the room.
+function activeColumnStyle(pc) {
+  return `color:${pc.color};background:color-mix(in srgb, ${pc.color} 20%, transparent);` +
+    `box-shadow:inset 4px 0 0 ${pc.color}, inset -4px 0 0 ${pc.color}`;
+}
+
+// Bold stroked marks: slash, X, circled X.
+function cricketMarkSvg(count) {
+  if (count <= 0) return '';
+  const slash = '<line x1="24" y1="76" x2="76" y2="24"/>';
+  const back  = '<line x1="24" y1="24" x2="76" y2="76"/>';
+  const ring  = '<circle cx="50" cy="50" r="42"/>';
+  const body = count === 1 ? slash : count === 2 ? slash + back : slash + back + ring;
+  return `<svg class="mark-svg${count >= 3 ? ' closed' : ''}" viewBox="0 0 100 100" aria-hidden="true">${body}</svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// Marks per round. Kept on the game state so undo, which restores the scorer's
+// pre-dart snapshot, rolls it back with everything else. A mark counts when it
+// closes part of a number or scores.
+// ---------------------------------------------------------------------------
+function cricketStats(s) {
+  if (!Array.isArray(s.mprStats) || s.mprStats.length !== s.players.length) {
+    s.mprStats = s.players.map(() => ({ marks: 0, turns: 0 }));
+  }
+  return s.mprStats;
+}
+
+function recordCricketMarks(pi, firstDart, result, marksBefore, segment) {
+  try {
+    const st = cricketStats(app.game.state)[pi];
+    if (firstDart) st.turns++;
+    if (!result.valid || result.number == null || marksBefore == null) return;
+    const after = marksBefore + segment.multiplier;
+    const closing = Math.max(0, Math.min(after, 3) - marksBefore);
+    const scoring = result.pointsScored > 0 ? Math.max(0, after - 3) - Math.max(0, marksBefore - 3) : 0;
+    st.marks += closing + scoring;
+  } catch (err) { /* stats are cosmetic */ }
+}
+
+function mprValue(st) {
+  return st && st.turns ? st.marks / st.turns : 0;
+}
+
+function formatMpr(st) {
+  return st && st.turns ? mprValue(st).toFixed(2) : '—';
+}
+
+function cricketMprByName(s) {
+  const stats = cricketStats(s);
+  const out = {};
+  s.players.forEach((p, i) => { if (stats[i].turns) out[p.name] = Math.round(mprValue(stats[i]) * 100) / 100; });
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Hit callout — big flash of each dart over the grid.
+// ---------------------------------------------------------------------------
+function showHitCallout(pi, segment, result, marksBefore) {
+  try {
+    const el = document.getElementById('hit-callout');
+    if (!el) return;
+    const s = app.game.state;
+    const pc = getPlayerColor(s.players[pi].name, pi);
+    const n = result.number;
+    const closedIt = n != null && marksBefore != null && marksBefore < 3 && marksBefore + segment.multiplier >= 3;
+    const counted = n != null && ((marksBefore != null && marksBefore < 3) || result.pointsScored > 0);
+
+    let sub = '';
+    if (result.pointsScored > 0) {
+      sub = (app.game instanceof GameCutthroatCricket ? 'DEALT +' : '+') + result.pointsScored;
+    }
+    if (closedIt) sub = (n === 25 ? 'BULL' : n) + ' CLOSED' + (sub ? ' · ' + sub : '');
+
+    el.querySelector('.hc-main').textContent = formatDartLabel(segment.label) || '';
+    el.querySelector('.hc-sub').textContent = sub;
+    el.style.setProperty('--pc', pc.color);
+    el.style.setProperty('--pcg', pc.glow);
+    el.classList.remove('show', 'dead', 'big');
+    if (!counted) el.classList.add('dead');
+    if (counted && (segment.multiplier === 3 || segment.label === 'DBULL' || closedIt)) el.classList.add('big');
+    void el.offsetWidth;   // restart the animation
+    el.classList.add('show');
+    if (closedIt) playCloseChime();
+  } catch (err) { /* cosmetic only */ }
+}
+
+function playCloseChime() {
+  try {
+    const ctx = _getAudioCtx();
+    const now = ctx.currentTime;
+    [523, 659, 784].forEach((freq, i) => {
+      const osc  = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'triangle';
+      const t = now + 0.09 + i * 0.07;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.22, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      osc.start(t);
+      osc.stop(t + 0.32);
+    });
+  } catch (_) { /* audio not available */ }
 }
 
 // ---------------------------------------------------------------------------
@@ -1837,12 +1974,15 @@ function handleDart(segment, bypassGuards = false) {
 
   } else if (app.game instanceof GameCricket) {
     const prevPlayerIdx = app.game.state.currentPlayerIndex;
+    const firstDart = app.game.state.currentTurn.dartCount === 0;
     const marksBefore = cricketMarksBefore(segment);   // throwDart() mutates these
     const result = app.game.throwDart(segment);
     const verdict = overlayValueCricket(result, marksBefore);
     pushOverlayThrow(segment, verdict);
     const s = app.game.state;
     tagDartVerdict(s, verdict);
+    recordCricketMarks(prevPlayerIdx, firstDart, result, marksBefore, segment);
+    showHitCallout(prevPlayerIdx, segment, result, marksBefore);
 
     if (s.phase !== 'won' && s.currentPlayerIndex !== prevPlayerIdx) {
       const lastEntry = s.history[0];
@@ -1859,16 +1999,10 @@ function handleDart(segment, bypassGuards = false) {
 
     renderCricket();
 
-    const isCutthroat = app.game instanceof GameCutthroatCricket;
-    if (result.pointsScored >= 50) {
-      showToast(isCutthroat ? 'DEALT +' + result.pointsScored + ' !!' : '+' + result.pointsScored + ' !!', 'epic', 2200);
-    } else if (result.pointsScored > 0) {
-      showToast(isCutthroat ? 'DEALT +' + result.pointsScored : '+' + result.pointsScored, 'good', 1500);
-    }
     if (result.win) {
       const winnerName = s.players[s.winner].name;
       const rounds = Math.ceil(s.totalTurns / s.players.length);
-      recordCricketResult(s.players.map(p => p.name), winnerName, rounds);
+      recordCricketResult(s.players.map(p => p.name), winnerName, rounds, cricketMprByName(s));
       showWin(winnerName);
     }
   }
@@ -2176,9 +2310,10 @@ async function loadCricketHistory() {
   } catch (e) { return []; }
 }
 
-async function recordCricketResult(players, winner, rounds) {
+async function recordCricketResult(players, winner, rounds, mpr) {
   const record = { ts: Date.now(), players, winner, fieldSize: players.length };
   if (rounds != null) record.rounds = rounds;
+  if (mpr && Object.keys(mpr).length) record.mpr = mpr;
   if (USE_API) {
     try {
       await fetch('/api/history', {
@@ -2268,6 +2403,32 @@ function renderLowestRounds(history) {
   }).join('');
 }
 
+// Best single-game marks per round. Recorded from 2026-09-24 onward.
+function renderTopMpr(history) {
+  const section = document.getElementById('top-mpr-section');
+  const content = document.getElementById('top-mpr-content');
+  if (!section || !content) return;
+
+  const entries = history.flatMap(g => Object.entries(g.mpr || {})
+    .map(([name, mpr]) => ({ name, mpr, ts: g.ts })))
+    .sort((a, b) => b.mpr - a.mpr || a.ts - b.ts)
+    .slice(0, 3);
+  if (!entries.length) {
+    section.style.display = 'none';
+    return;
+  }
+
+  section.style.display = '';
+  content.innerHTML = entries.map((e, i) => {
+    const date = new Date(e.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    return `<div class="lowest-rounds-row">` +
+      `<span class="lr-name"><span class="lr-rank">#${i + 1}</span> ` +
+      `<span style="color:${getPlayerColor(e.name, i).color}">${escHtml(e.name)}</span></span>` +
+      `<span class="lr-count">${Number(e.mpr).toFixed(2)}</span></div>` +
+      `<div class="lowest-rounds-dates">${escHtml(date)}</div>`;
+  }).join('');
+}
+
 async function renderLeaderboard() {
   const history = await loadCricketHistory();
   const addedPlayerNames = rememberCustomPlayerNames(history.flatMap(game => game.players || []));
@@ -2278,6 +2439,7 @@ async function renderLeaderboard() {
   if (!tbody) return;
 
   renderLowestRounds(history);
+  renderTopMpr(history);
 
   if (rows.length === 0) {
     tbody.innerHTML = '';

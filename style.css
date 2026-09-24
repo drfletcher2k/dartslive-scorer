@@ -415,6 +415,8 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   color: var(--yellow);
 }
 
+#top-mpr-section { margin-top: 28px; }
+
 .lowest-rounds-dates {
   color: var(--muted);
   font-size: clamp(11px, 0.85vw, 16px);
@@ -970,6 +972,7 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
 }
 
 .cricket-grid {
+  position: relative;
   flex: 0 0 60%;
   display: flex;
   flex-direction: column;
@@ -990,15 +993,16 @@ table.cricket-table {
 }
 
 .cricket-table th, .cricket-table td {
-  padding: 14px 10px;
+  padding: clamp(6px, 1.1vh, 14px) 10px;
   text-align: center;
-  border: 1px solid var(--border);
+  border: 1px solid #2f4870;
 }
 
 .cricket-table thead th {
   background: var(--surface);
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-weight: 700;
+  font-size: clamp(15px, 2.3vh, 26px);
   text-transform: uppercase;
   letter-spacing: 1.5px;
   color: var(--muted);
@@ -1009,25 +1013,27 @@ table.cricket-table {
   background: rgba(255,140,0,0.1);
 }
 .cricket-table thead th.ckt-active-player {
-  font-size: 20px;
+  font-size: clamp(20px, 3vh, 34px);
   font-weight: 800;
   animation: name-blink 0.9s ease-in-out infinite;
 }
 .cricket-table thead th.ckt-inactive-player {
-  opacity: 0.42;
+  opacity: 0.85;
 }
 
 .cricket-table .num-col {
   font-family: var(--font-score);
   font-weight: 800;
-  font-size: 38px;
-  color: var(--accent);
+  font-size: clamp(38px, 6vh, 66px);
+  color: #fff;
+  text-shadow: 0 0 14px var(--accent-glow);
   width: 80px;
 }
 
 .cricket-table .marks-cell {
   font-family: var(--font-score);
-  font-size: 46px;
+  font-size: clamp(46px, 6.6vh, 78px);
+  line-height: 1;
   font-weight: 700;
   color: var(--text);
   width: 90px;
@@ -1038,13 +1044,32 @@ table.cricket-table {
   background: rgba(255,140,0,0.05);
 }
 .cricket-table .marks-cell.ckt-inactive-cell {
-  opacity: 0.38;
+  opacity: 0.72;
+}
+
+.mark-svg {
+  display: block;
+  width: 1em;
+  height: 1em;
+  margin: 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+.mark-svg.closed { filter: drop-shadow(0 0 6px currentColor); }
+.marks-cell.mark-pop .mark-svg { animation: mark-pop 0.45s cubic-bezier(.2,1.6,.4,1); }
+@keyframes mark-pop {
+  0%   { transform: scale(0.2); opacity: 0; }
+  60%  { transform: scale(1.3); opacity: 1; }
+  100% { transform: scale(1); }
 }
 
 .cricket-table .score-row td {
   font-family: var(--font-score);
   font-weight: 900;
-  font-size: 60px;
+  font-size: clamp(60px, 8vh, 96px);
+  line-height: 1;
   background: var(--surface);
   color: var(--yellow);
   letter-spacing: 0.5px;
@@ -1055,13 +1080,77 @@ table.cricket-table {
   background: rgba(255,140,0,0.1);
 }
 .cricket-table .score-row td.ckt-inactive-cell {
-  opacity: 0.38;
+  opacity: 0.72;
 }
 
-/* Globally closed rows */
-.cricket-table tr.closed-globally { background: rgba(0,0,0,0.15); }
-.cricket-table tr.closed-globally .num-col   { color: var(--muted); opacity: 0.5; }
-.cricket-table tr.closed-globally .marks-cell { color: var(--muted); opacity: 0.4; }
+.cricket-table .score-row td:first-child { font-size: clamp(22px, 3.4vh, 40px); letter-spacing: 1px; }
+
+.cricket-table .mpr-row td {
+  font-family: var(--font-score);
+  font-weight: 800;
+  font-size: clamp(22px, 3.4vh, 40px);
+  line-height: 1;
+  background: var(--surface);
+}
+.cricket-table .mpr-row td:first-child { color: var(--muted); font-size: clamp(16px, 2.2vh, 24px); }
+.cricket-table .mpr-row td.ckt-inactive-cell { opacity: 0.72; }
+
+/* Globally closed rows: struck through, still readable */
+.cricket-table tr.closed-globally { background: rgba(0,0,0,0.25); }
+.cricket-table tr.closed-globally .num-col {
+  color: #8da3c0;
+  text-shadow: none;
+  text-decoration: line-through;
+  text-decoration-thickness: 0.08em;
+}
+.cricket-table tr.closed-globally .marks-cell { opacity: 0.5; }
+
+/* Hit callout — flashes each dart over the grid */
+.hit-callout {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  font-family: var(--font-score);
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--pc, var(--text));
+}
+.hit-callout .hc-main {
+  font-size: clamp(56px, 11vh, 150px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  line-height: 1;
+  padding: 0.12em 0.4em;
+  border-radius: 18px;
+  background: rgba(7,9,15,0.82);
+  text-shadow: 0 0 28px var(--pcg, transparent);
+}
+.hit-callout .hc-sub {
+  margin-top: 10px;
+  font-size: clamp(30px, 5.5vh, 72px);
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--yellow);
+  text-shadow: 0 0 18px var(--yellow-glow), 0 2px 8px #000;
+}
+.hit-callout .hc-sub:empty { display: none; }
+.hit-callout.big .hc-main { font-size: clamp(72px, 15vh, 200px); }
+.hit-callout.dead { color: #9fb2cc; }
+.hit-callout.dead .hc-main { font-size: clamp(40px, 7vh, 96px); text-shadow: none; }
+.hit-callout.show { animation: hit-callout 1.1s ease-out forwards; }
+@keyframes hit-callout {
+  0%   { opacity: 0; transform: scale(0.6); }
+  12%  { opacity: 1; transform: scale(1.08); }
+  22%  { transform: scale(1); }
+  70%  { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.04); }
+}
 
 /* ---- Cricket Side Panel ---- */
 .cricket-side {
@@ -1111,6 +1200,7 @@ table.cricket-table {
   animation: record-chance-pulse 1.1s ease-in-out infinite;
 }
 .record-chance[hidden] { display: none; }
+
 @keyframes record-chance-pulse {
   0%, 100% { box-shadow: 0 0 0 0 var(--yellow-glow); background: rgba(255,204,0,0.08); }
   50%      { box-shadow: 0 0 18px 4px var(--yellow-glow); background: rgba(255,204,0,0.2); }

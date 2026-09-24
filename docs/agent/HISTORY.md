@@ -504,3 +504,7 @@ docker compose up
 ## 2026-09-24 Claude: home screen widened, J Bone merged
 - Setup screen moved to a 3-column grid (max 1840px); lowest rounds moved out of #cricket-leaderboard into .setup-records-panel; game types stack vertically. Verified at 1920x1080, no overflow; npm test pass.
 - data/history.json: the one "J Bone" game renamed to "J-Bone" (backup .bak-20260924-jbone).
+
+## 2026-09-24 Claude: scoring screen contrast, callouts, MPR; OBS layout
+- index.html/style.css: inactive columns 0.38->0.72 opacity, active column tint + rails, SVG marks with pop, closed rows struck through; hit callout per dart (replaces cricket point toasts); MPR row; state.mprStats lives on game state so undo rolls it back. scorer.js untouched.
+- dartboard-overlay.html #env stretches to page width; OBS board source widened to 1440 at x=480, clock 400x150 lower right via websocket.
