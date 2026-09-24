@@ -17,7 +17,7 @@ _Overwrite this file at the end of every session. Max 25 lines. History goes in 
 - Watch a real game for the record-chance banner firing correctly.
 - Scoring screen (laptop only, not OBS): high-contrast grid + SVG marks, per-dart hit callout + close chime, live MPR row. Aim hint rejected by user.
 - Games now record `mpr` per player; home shows Top 3 Marks Per Round once data exists (none before 2026-09-24).
-- Open question: port MPR/callouts to OBS column overlay?
+- OBS column overlay also shows per-player MPR and the hit callout (scorer sends `lastHit` on /api/live). Laptop must reload index.html to send it.
 - Boardside browser may still list "J Bone" in its localStorage custom-name dropdown; history merged into J-Bone (backup data/history.json.bak-20260924-jbone).
 
 ## Blockers

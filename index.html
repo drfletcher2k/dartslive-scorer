@@ -1007,7 +1007,8 @@ function pushLive() {
   const g = app.game.toJSON();
   // Drop snapshots — the undo stack is large and the overlay never needs it
   const recordChance = g.type === 'Game01' ? null : app.recordChance;
-  postLive({ active: true, type: g.type, options: g.options, state: g.state, recordChance });
+  const lastHit = g.type === 'Game01' ? null : app.lastHit;
+  postLive({ active: true, type: g.type, options: g.options, state: g.state, recordChance, lastHit });
 }
 
 // ---------------------------------------------------------------------------
@@ -1704,13 +1705,17 @@ function showHitCallout(pi, segment, result, marksBefore) {
     }
     if (closedIt) sub = (n === 25 ? 'BULL' : n) + ' CLOSED' + (sub ? ' · ' + sub : '');
 
-    el.querySelector('.hc-main').textContent = formatDartLabel(segment.label) || '';
+    const main = formatDartLabel(segment.label) || '';
+    const big = counted && (segment.multiplier === 3 || segment.label === 'DBULL' || closedIt);
+    // Mirrored to the OBS column overlay through pushLive()
+    app.lastHit = { id: (app.lastHit ? app.lastHit.id : 0) + 1, main, sub, counted, big, name: s.players[pi].name, idx: pi };
+    el.querySelector('.hc-main').textContent = main;
     el.querySelector('.hc-sub').textContent = sub;
     el.style.setProperty('--pc', pc.color);
     el.style.setProperty('--pcg', pc.glow);
     el.classList.remove('show', 'dead', 'big');
     if (!counted) el.classList.add('dead');
-    if (counted && (segment.multiplier === 3 || segment.label === 'DBULL' || closedIt)) el.classList.add('big');
+    if (big) el.classList.add('big');
     void el.offsetWidth;   // restart the animation
     el.classList.add('show');
     if (closedIt) playCloseChime();

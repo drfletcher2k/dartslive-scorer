@@ -42,7 +42,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  #root { display: flex; flex-direction: column; height: 100%; padding: 0.9rem; gap: 0.9rem; }
+  #root { position: relative; display: flex; flex-direction: column; height: 100%; padding: 0.9rem; gap: 0.9rem; }
   #board { display: flex; flex-direction: column; gap: 1rem; flex: 1; min-height: 0; }
 
   /* ---- header ---- */
@@ -341,6 +341,62 @@
   table.ckt-marks tr.pl { opacity: 0.55; }
   table.ckt-marks tr.pl.active { opacity: 1; }
   table.ckt-marks tr.pl.active td.nm { color: var(--pc); }
+  table.ckt-marks td.nm .mpr {
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text);
+    opacity: 0.8;
+  }
+
+  /* ---- hit callout: each dart flashes over the board ---- */
+  #hit {
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    height: 55%;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    opacity: 0;
+    font-family: var(--font-score);
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--pc, var(--text));
+  }
+  #hit .main {
+    font-size: 4.2rem;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    padding: 0.12em 0.35em;
+    border-radius: 0.8rem;
+    background: rgba(7,9,15,0.88);
+    border: 2px solid var(--pc, var(--border2));
+    text-shadow: 0 0 1.4rem var(--pcg, transparent);
+  }
+  #hit .sub {
+    margin-top: 0.5rem;
+    font-size: 2.3rem;
+    font-weight: 800;
+    color: var(--yellow);
+    text-shadow: 0 0 1rem var(--yellow-glow), 0 2px 6px #000;
+  }
+  #hit .sub:empty { display: none; }
+  #hit.big .main { font-size: 5.4rem; }
+  #hit.dead { color: #9fb2cc; }
+  #hit.dead .main { font-size: 3rem; border-color: var(--border2); text-shadow: none; }
+  #hit.show { animation: hit 1.2s ease-out forwards; }
+  @keyframes hit {
+    0%   { opacity: 0; transform: scale(0.6); }
+    12%  { opacity: 1; transform: scale(1.08); }
+    22%  { transform: scale(1); }
+    72%  { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.04); }
+  }
 
   /* ---- record chance: thrower can finish inside the Top 3 lowest rounds ---- */
   #chance { flex-shrink: 0; margin-top: auto; }
@@ -648,8 +704,10 @@ function renderCricket(data, landed) {
   html += '<th>PTS</th></tr></thead><tbody>';
   s.players.forEach((p, i) => {
     const active = i === s.currentPlayerIndex && s.phase !== 'won';
+    const st = Array.isArray(s.mprStats) ? s.mprStats[i] : null;
+    const mpr = st && st.turns ? (st.marks / st.turns).toFixed(2) : '—';
     html += '<tr class="pl' + (active ? ' active' : '') + '" style="' + colorVars(p.name, i) + '">'
-          + '<td class="nm">' + esc(p.name) + '</td>';
+          + '<td class="nm">' + esc(p.name) + '<span class="mpr">' + mpr + ' MPR</span></td>';
     CRICKET_NUMBERS.forEach(n => {
       const m = p.marks[n] || 0;
       html += '<td class="mk' + (m >= 3 ? ' closed' : '') + '">' + marksDisplay(m) + '</td>';
@@ -702,6 +760,23 @@ function renderChance(data) {
     + '<span class="small">' + esc(small) + '</span></div>';
 }
 
+// Only a hit id that changes after the first frame animates, so reloading the
+// overlay mid-game doesn't replay the last dart.
+let prevHitId;
+function renderHit(data) {
+  const h = data.lastHit;
+  const id = h ? h.id : null;
+  if (prevHitId === undefined || id === prevHitId || !h) { prevHitId = id; return; }
+  prevHitId = id;
+  const el = document.getElementById('hit');
+  el.querySelector('.main').textContent = h.main;
+  el.querySelector('.sub').textContent = h.sub;
+  el.setAttribute('style', colorVars(h.name, h.idx));
+  el.className = (h.counted ? '' : 'dead') + (h.big ? ' big' : '');
+  void el.offsetWidth;   // restart the animation
+  el.classList.add('show');
+}
+
 function render(data) {
   const root = document.getElementById('root');
   if (!data || !data.active) {
@@ -709,10 +784,12 @@ function render(data) {
     prevNowKey = null;
     prevChanceKey = null;
     prevDartKeys = [];
+    prevHitId = null;
     return;
   }
   if (!document.getElementById('board')) {
-    root.innerHTML = '<div id="board"></div><div id="chance"></div><div id="now"></div>';
+    root.innerHTML = '<div id="board"></div><div id="chance"></div><div id="now"></div>'
+      + '<div id="hit"><div class="main"></div><div class="sub"></div></div>';
   }
   const s = data.state;
   const t = turnDarts(s);
@@ -721,6 +798,7 @@ function render(data) {
     data.type === 'Game01' ? renderX01(data, landed) : renderCricket(data, landed);
   renderChance(data);
   renderNow(data);
+  renderHit(data);
 }
 
 // EventSource reconnects on its own if the server restarts

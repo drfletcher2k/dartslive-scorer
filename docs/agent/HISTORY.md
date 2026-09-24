@@ -508,3 +508,4 @@ docker compose up
 ## 2026-09-24 Claude: scoring screen contrast, callouts, MPR; OBS layout
 - index.html/style.css: inactive columns 0.38->0.72 opacity, active column tint + rails, SVG marks with pop, closed rows struck through; hit callout per dart (replaces cricket point toasts); MPR row; state.mprStats lives on game state so undo rolls it back. scorer.js untouched.
 - dartboard-overlay.html #env stretches to page width; OBS board source widened to 1440 at x=480, clock 400x150 lower right via websocket.
+- overlay.html: MPR under each name (from state.mprStats) and #hit callout driven by live `lastHit` id; first frame after load never animates.
