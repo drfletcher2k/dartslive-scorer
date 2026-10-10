@@ -10,6 +10,7 @@ _Overwrite this file at the end of every session. Max 25 lines. History goes in 
 - Cricket/Cutthroat: dartboard overlay (/overlay) shows a big yellow ROUND N at the page's lower-left instead of the last-dart readout (reads /api/live/stream; x01 unchanged). Scorer side-panel round is larger and yellow, same spot.
 - `--muted` raised to #7890ae and leaderboard/side labels to 11px for legibility.
 - stash@{0} (Aug) is now fully ported; safe to drop once confirmed.
+- Player-name dropdown (index.html, setup screen): manual-entry names now save to `localStorage` on blur only (not per keystroke); `getCustomPlayerNames()` self-prunes keystroke-fragment entries (only when every intermediate-length prefix is also present, so distinct short names like "Jo"/"Joanne" are never dropped); dropdown list is alphabetized (case-insensitive), "Manual Entry" stays last. No changes to ble.js/scorer.js/server.js/history.json.
 
 ## In Progress
 - (none)
@@ -19,7 +20,7 @@ _Overwrite this file at the end of every session. Max 25 lines. History goes in 
 - Scoring screen (laptop only, not OBS): high-contrast grid + SVG marks, per-dart hit callout + close chime, live MPR row. Aim hint rejected by user.
 - Games now record `mpr` per player; home shows Top 3 Marks Per Round once data exists (none before 2026-09-24).
 - OBS column overlay also shows per-player MPR and the hit callout (scorer sends `lastHit` on /api/live). Laptop must reload index.html to send it.
-- Boardside browser may still list "J Bone" in its localStorage custom-name dropdown; history merged into J-Bone (backup data/history.json.bak-20260924-jbone).
+- Boardside browser's stray "J Bone" localStorage entry should now self-prune next load via the new cleanup (it was a true keystroke chain); confirm on next boardside load.
 
 ## Blockers
 - (none)

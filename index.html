@@ -472,8 +472,28 @@ const LS_CUSTOM_PLAYERS_KEY = 'dartslive-custom-players';
 function getCustomPlayerNames() {
   try {
     const names = JSON.parse(localStorage.getItem(LS_CUSTOM_PLAYERS_KEY) || '[]');
-    return Array.isArray(names) ? names : [];
+    if (!Array.isArray(names)) return [];
+    const cleaned = cleanCustomPlayerNames(names);
+    if (JSON.stringify(cleaned) !== JSON.stringify(names)) {
+      localStorage.setItem(LS_CUSTOM_PLAYERS_KEY, JSON.stringify(cleaned));
+    }
+    return cleaned;
   } catch (e) { return []; }
+}
+
+function cleanCustomPlayerNames(names) {
+  const normalized = names.map(name => String(name || '').trim()).filter(Boolean);
+  return normalized.filter((name, i) => {
+    const lowerName = name.toLowerCase();
+    return !normalized.some((other, j) => {
+      const lowerOther = other.toLowerCase();
+      if (i === j || lowerOther === lowerName || !lowerOther.startsWith(lowerName)) return false;
+      for (let len = lowerName.length + 1; len < lowerOther.length; len++) {
+        if (!normalized.some(entry => entry.toLowerCase() === lowerOther.slice(0, len))) return false;
+      }
+      return true;
+    });
+  });
 }
 
 function rememberCustomPlayerName(name) {
@@ -1157,7 +1177,8 @@ function initSetupScreen() {
 function renderPlayerInputs() {
   const list = document.getElementById('player-list');
   list.innerHTML = '';
-  const playerOptions = PREDEFINED_PLAYERS.concat(getCustomPlayerNames());
+  const playerOptions = PREDEFINED_PLAYERS.concat(getCustomPlayerNames())
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 
   app.players.forEach((name, i) => {
     const isManual = !playerOptions.includes(name);
@@ -1208,11 +1229,14 @@ function renderPlayerInputs() {
       const idx = +inp.dataset.idx;
       const name = inp.value.trim();
       app.players[idx] = name || ('Player ' + (idx + 1));
-      if (name) rememberCustomPlayerName(name);
       const pc = getPlayerColor(app.players[idx], idx);
       const dot = inp.closest('.player-row').querySelector('.player-color-dot');
       dot.style.background = pc.color;
       dot.style.boxShadow = '0 0 8px ' + pc.glow;
+    });
+    inp.addEventListener('blur', () => {
+      const name = inp.value.trim();
+      if (name) rememberCustomPlayerName(name);
     });
   });
 
