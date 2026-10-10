@@ -32,3 +32,6 @@ docker compose up
 ## Secondary Docs
 - Historical logs, audits, and post-mortems: `docs/agent/HISTORY.md`.
 - Operational procedures and recovery commands: `docs/agent/RUNBOOK.md`.
+
+## Team Mode (AionUi)
+- When running as an AionUi Team (Leader Claude Code, Implementer Codex, QA second Claude Code), follow `docs/agent/TEAM.md` exactly. It defines roles, the Plan/Build/Review/QA/Ship/Close loop, and what runs without the user.
