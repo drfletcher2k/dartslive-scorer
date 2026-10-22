@@ -16,7 +16,7 @@ _Overwrite this file at the end of every session. Max 25 lines. History goes in 
 - (none)
 
 ## Next
-- Add scene.html to an HA dashboard (Webpage card, aspect_ratio 56.25%); viewers must trust certs/cert.pem. Then decide if the bar screen drops OBS for a kiosk browser on scene.html.
+- HA dashboard `darts-view` (panel view /darts-view/darts, kiosk-mode, iframe of scene.html + home button -> /lovelace-tvs/tv). TVs dashboard "Darts View" button now navigates there (was button.press on button.kitchen_kitchen_beelink_obsbroadcast). Confirm on the TV; its browser must trust certs/cert.pem. Then decide if the bar drops OBS.
 - Watch a real game for the record-chance banner firing correctly.
 - Scoring screen ideas (laptop only): high-contrast grid + SVG marks, hit callout + close chime, live MPR row. Aim hint rejected.
 - MPR recorded per game since 2026-09-24; OBS column shows MPR + hit callout (laptop must reload index.html).
