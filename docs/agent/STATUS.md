@@ -2,25 +2,25 @@
 _Overwrite this file at the end of every session. Max 25 lines. History goes in HISTORY.md._
 
 ## Current State
-- Runs as NSSM service `dartslive-scorer` (node server.js, dir = this project). `/clock.html` route is live on 3181.
-- `Dartslive OBS Autolaunch` scheduled task runs `tools\obs-autolaunch.ps1`.
-- OBS `Darts` scene (set live via obs-websocket 2026-09-24): Browser 2 (board) 1440x1080 at x=480 filling to right edge; Clock 400x150 at x=1510,y=925. Backup: `Untitled.json.bak-20260924-preclockmove`.
-- Home screen: full-width 3 columns (leaderboard | logo + stacked game types beside players + Start | Top 3 Lowest Rounds), fonts scale with vw for 8ft viewing. Cutthroat default.
-- Record chance: scorer side panel + OBS column overlay pulse a yellow banner when the active player can win this turn inside the Top 3 rounds (`canWinThisTurn` in index.html, sent as `recordChance` on /api/live). scorer.js untouched.
-- Cricket/Cutthroat: dartboard overlay (/overlay) shows a big yellow ROUND N at the page's lower-left instead of the last-dart readout (reads /api/live/stream; x01 unchanged). Scorer side-panel round is larger and yellow, same spot.
-- `--muted` raised to #7890ae and leaderboard/side labels to 11px for legibility.
-- stash@{0} (Aug) is now fully ported; safe to drop once confirmed.
-- Player-name dropdown (index.html, setup screen): manual-entry names now save to `localStorage` on blur only (not per keystroke); `getCustomPlayerNames()` self-prunes keystroke-fragment entries (only when every intermediate-length prefix is also present, so distinct short names like "Jo"/"Joanne" are never dropped); dropdown list is alphabetized (case-insensitive), "Manual Entry" stays last. No changes to ble.js/scorer.js/server.js/history.json.
+- NSSM service `dartslive-scorer` (node server.js, this dir). `Dartslive OBS Autolaunch` task runs `tools\obs-autolaunch.ps1`.
+- OBS `Darts` scene: column 480x1080 @0; board 1440x1080 @x=480; Clock 400x150 @1510,925. Backup: `Untitled.json.bak-20260924-preclockmove`.
+- `scene.html` = that whole scene in one page: https://192.168.1.199:3180/scene.html (LAN, self-signed) or http://127.0.0.1:3181/scene.html. Board darts via SSE `/api/overlay/stream`.
+- Home screen: 3 columns (leaderboard | logo + game types + players + Start | Top 3 Lowest Rounds), vw-scaled fonts. Cutthroat default.
+- Record chance banner (`canWinThisTurn` in index.html -> `recordChance` on /api/live) on scorer + OBS column. scorer.js untouched.
+- Cricket/Cutthroat: dartboard overlay shows big yellow ROUND N lower-left (x01 keeps last-dart readout).
+- Player-name dropdown: saves on blur only, self-prunes keystroke fragments, alphabetized, "Manual Entry" last.
+- stash@{0} (Aug) fully ported; safe to drop once confirmed.
+- Uncommitted `overlay.html` edits on branch overlay-one-line-chips are someone's WIP - not mine, left as is.
 
 ## In Progress
 - (none)
 
 ## Next
+- Add scene.html to an HA dashboard (Webpage card, aspect_ratio 56.25%); viewers must trust certs/cert.pem. Then decide if the bar screen drops OBS for a kiosk browser on scene.html.
 - Watch a real game for the record-chance banner firing correctly.
-- Scoring screen (laptop only, not OBS): high-contrast grid + SVG marks, per-dart hit callout + close chime, live MPR row. Aim hint rejected by user.
-- Games now record `mpr` per player; home shows Top 3 Marks Per Round once data exists (none before 2026-09-24).
-- OBS column overlay also shows per-player MPR and the hit callout (scorer sends `lastHit` on /api/live). Laptop must reload index.html to send it.
-- Boardside browser's stray "J Bone" localStorage entry should now self-prune next load via the new cleanup (it was a true keystroke chain); confirm on next boardside load.
+- Scoring screen ideas (laptop only): high-contrast grid + SVG marks, hit callout + close chime, live MPR row. Aim hint rejected.
+- MPR recorded per game since 2026-09-24; OBS column shows MPR + hit callout (laptop must reload index.html).
+- Confirm boardside "J Bone" localStorage entry self-pruned.
 
 ## Blockers
 - (none)

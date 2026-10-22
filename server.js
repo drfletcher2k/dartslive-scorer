@@ -29,6 +29,7 @@ const KEY_FILE   = path.join(CERT_DIR, 'key.pem');
 const DARTBOARD_OVERLAY_FILE = path.join(__dirname, 'dartboard-overlay.html');
 const COLUMN_OVERLAY_FILE    = path.join(__dirname, 'overlay.html');
 const CLOCK_OVERLAY_FILE     = path.join(__dirname, 'clock.html');
+const SCENE_FILE             = path.join(__dirname, 'scene.html');
 
 // ---------------------------------------------------------------------------
 // Home Assistant LED ring integration (optional — no-ops if unconfigured)
@@ -99,6 +100,9 @@ const liveClients = new Set();
 
 let overlayState = { darts: [] };
 const overlayClients = new Set();
+// SSE twin of the WebSocket feed - the HTTPS port has no WS upgrade handler, so
+// scene.html's dartboard (any browser, HA dashboard) listens here instead.
+const overlaySseClients = new Set();
 
 function normaliseOverlayRing(value) {
   const ring = String(value || '').trim().toUpperCase();
@@ -156,6 +160,7 @@ function overlayBroadcast(message, options = {}) {
   for (const socket of overlayClients) {
     if (!socket.destroyed && socket.writable) socket.write(frame);
   }
+  for (const res of overlaySseClients) res.write(`data: ${payload}\n\n`);
   if (message.type === 'throw' && Number.isFinite(options.sourceTs)) {
     const delta = Date.now() - options.sourceTs;
     console.log(`[overlay] ${message.ring}${message.segment} relay delta=${delta}ms`);
@@ -198,6 +203,18 @@ function mountOverlay(target) {
 
   target.get('/api/overlay/state', (req, res) => {
     res.json({ type: 'state', darts: overlayState.darts });
+  });
+
+  target.get('/api/overlay/stream', (req, res) => {
+    res.writeHead(200, {
+      'Content-Type':  'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection':    'keep-alive',
+    });
+    res.write(`data: ${JSON.stringify({ type: 'state', darts: overlayState.darts })}\n\n`);
+    overlaySseClients.add(res);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => { clearInterval(ping); overlaySseClients.delete(res); });
   });
 }
 
@@ -284,6 +301,9 @@ httpApp.get(['/overlay', '/dartboard-overlay.html'], (req, res) => {
 });
 httpApp.get('/clock.html', (req, res) => {
   res.sendFile(CLOCK_OVERLAY_FILE);
+});
+httpApp.get('/scene.html', (req, res) => {
+  res.sendFile(SCENE_FILE);
 });
 httpApp.use((req, res) => {
   const host = (req.headers.host || '').replace(/:.*/, '');
