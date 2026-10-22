@@ -282,10 +282,10 @@ const httpsOptions = {
   cert: fs.readFileSync(CERT_FILE),
 };
 
-// HTTP on 3181 serves the OBS overlay and its live feed — OBS's embedded
-// browser can't get past the self-signed cert on 3180, and the overlay needs no
-// Web Bluetooth, so it doesn't need a secure context. Everything else on 3181
-// still redirects to HTTPS (handles stale bookmarks).
+// HTTP on 3181 serves the overlays, scene.html and their live feeds to the LAN
+// (e.g. the HA darts-view dashboard) - no self-signed cert to accept, and the
+// overlays need no Web Bluetooth, so they don't need a secure context.
+// Everything else on 3181 still redirects to HTTPS (handles stale bookmarks).
 const httpApp = express();
 httpApp.use(express.json());
 mountLive(httpApp);
@@ -340,7 +340,7 @@ httpServer.on('upgrade', (req, socket) => {
   socket.on('end', () => overlayClients.delete(socket));
   socket.on('error', () => overlayClients.delete(socket));
 });
-httpServer.listen(3181, '127.0.0.1');
+httpServer.listen(3181, '0.0.0.0');
 
 https.createServer(httpsOptions, app).listen(PORT, '0.0.0.0', () => {
   console.log(`Dartslive scorer running at https://localhost:${PORT}`);
@@ -348,5 +348,6 @@ https.createServer(httpsOptions, app).listen(PORT, '0.0.0.0', () => {
   console.log(`\nFirst visit: click Advanced → Proceed to accept the self-signed certificate.`);
   console.log(`OBS scoreboard overlay:     http://127.0.0.1:3181/overlay.html`);
   console.log(`OBS dartboard overlay:      http://127.0.0.1:3181/overlay?ws=ws://127.0.0.1:3181/overlay/ws`);
+  console.log(`Scene (LAN, plain http):    http://${lanIP}:3181/scene.html`);
   console.log(`Old http:// bookmarks on port 3181 will redirect automatically.\n`);
 });
