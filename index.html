@@ -61,6 +61,7 @@
             <div class="game-type-row">
               <button class="game-type-btn active" data-type="Cutthroat">Cutthroat</button>
               <button class="game-type-btn" data-type="Cricket">Cricket</button>
+              <button class="game-type-btn" data-type="Baseball">Baseball</button>
               <button class="game-type-btn" data-type="301">301</button>
               <button class="game-type-btn" data-type="501">501</button>
               <button class="game-type-btn" data-type="701">701</button>
@@ -166,6 +167,33 @@
       <!-- Right side intentionally removed (Recent Turns removed) -->
     </div>
   </div>
+</div>
+
+<!-- Baseball uses the same BLE connection and manual-entry controls. -->
+<div id="screen-baseball" class="screen">
+  <div class="ble-bar">
+    <img src="logo.png" alt="" class="ble-logo" onerror="this.style.display='none'">
+    <div class="ble-dot" id="baseball-ble-dot"></div>
+    <span class="ble-status" id="baseball-ble-status">Not connected</span>
+    <button id="baseball-ble-connect">Connect</button>
+    <button id="baseball-ble-disconnect" style="display:none">Disconnect</button>
+  </div>
+  <main class="baseball-layout">
+    <h1>Baseball</h1>
+    <h2 id="baseball-inning"></h2>
+    <p id="baseball-thrower" aria-live="polite"></p>
+    <p class="baseball-rules">Three darts per inning. Hit the inning number: single = 1 run, double = 2, triple = 3. Other hits score zero.</p>
+    <div class="baseball-table-wrap" tabindex="0" role="region" aria-label="Inning scoreboard"><table id="baseball-table"></table></div>
+    <p id="baseball-darts" aria-live="polite"></p>
+    <div class="turn-controls">
+      <button class="btn-undo" id="btn-undo-baseball">Undo</button>
+      <button class="btn-skip" id="btn-skip-baseball">End Turn</button>
+      <button class="btn-manual" id="btn-manual-baseball">Manual</button>
+      <button class="btn-manual" id="btn-miss-baseball">Miss</button>
+      <button class="btn-newgame" id="btn-newgame-baseball">Setup</button>
+    </div>
+    <p class="baseball-rules">Highest total after nine innings wins. Tied leaders play extra innings at 10, 11, and onward; after 20, targets repeat from 1.</p>
+  </main>
 </div>
 
 <!-- ============================================================
@@ -417,6 +445,8 @@
      ============================================================ -->
 <script src="ble.js"></script>
 <script src="scorer.js"></script>
+<script src="baseball.js"></script>
+<script src="baseball-ui.js"></script>
 <script>
 'use strict';
 
@@ -912,7 +942,7 @@ function initBLE() {
 }
 
 function updateBLEBar(connected, name) {
-  const screens = ['setup', 'g01', 'ckt'];
+  const screens = ['setup', 'g01', 'ckt', 'baseball'];
   screens.forEach(prefix => {
     const dot    = document.getElementById(prefix + '-ble-dot');
     const status = document.getElementById(prefix + '-ble-status');
@@ -1026,8 +1056,8 @@ function pushLive() {
   if (!app.game) return postLive({ active: false });
   const g = app.game.toJSON();
   // Drop snapshots — the undo stack is large and the overlay never needs it
-  const recordChance = g.type === 'Game01' ? null : app.recordChance;
-  const lastHit = g.type === 'Game01' ? null : app.lastHit;
+  const recordChance = g.type === 'Game01' || g.type === 'GameBaseball' ? null : app.recordChance;
+  const lastHit = g.type === 'Game01' || g.type === 'GameBaseball' ? null : app.lastHit;
   postLive({ active: true, type: g.type, options: g.options, state: g.state, recordChance, lastHit });
 }
 
@@ -1140,7 +1170,7 @@ function initSetupScreen() {
       btn.classList.add('active');
       app.gameType = btn.dataset.type;
       const sec = document.getElementById('options-01-section');
-      sec.style.display = (app.gameType === 'Cricket' || app.gameType === 'Cutthroat') ? 'none' : '';
+      sec.style.display = ['Cricket', 'Cutthroat', 'Baseball'].includes(app.gameType) ? 'none' : '';
     });
   });
 
@@ -1264,7 +1294,11 @@ function startGame() {
     return (manual && manual.value.trim()) || ('Player ' + (i + 1));
   });
 
-  if (app.gameType === 'Cricket') {
+  if (app.gameType === 'Baseball') {
+    app.game = new GameBaseball({ players: app.players });
+    renderBaseball();
+    showScreen('baseball');
+  } else if (app.gameType === 'Cricket') {
     app.game = new GameCricket({ players: app.players });
     renderCricket();
     showScreen('cricket');
@@ -1288,7 +1322,11 @@ function startGame() {
 
 function resumeGame(saved) {
   clearLockout();
-  if (saved.type === 'Game01') {
+  if (saved.type === 'GameBaseball') {
+    app.game = GameBaseball.restore(saved);
+    renderBaseball();
+    showScreen('baseball');
+  } else if (saved.type === 'Game01') {
     app.game = Game01.restore(saved);
     renderGame01();
     showScreen('01');
@@ -1948,7 +1986,9 @@ function handleDart(segment, bypassGuards = false) {
   // - the wire relay is tens to hundreds of ms and dwarfs it. The push itself
   // is fire-and-forget: it cannot throw and cannot block scoring.
 
-  if (app.game instanceof Game01) {
+  if (app.game instanceof GameBaseball) {
+    handleBaseballDart(segment);
+  } else if (app.game instanceof Game01) {
     const prevPlayerIdx = app.game.state.currentPlayerIndex;
     const result = app.game.throwDart(segment);
     const verdict = overlayValue01(result, segment);
@@ -2211,7 +2251,11 @@ function startRematch() {
   const s = app.game.state;
   const playerNames = s.players.map(p => p.name);
 
-  if (app.game instanceof Game01) {
+  if (app.game instanceof GameBaseball) {
+    app.game = new GameBaseball({ players: playerNames });
+    renderBaseball();
+    showScreen('baseball');
+  } else if (app.game instanceof Game01) {
     app.game = new Game01({
       startScore:  s.startScore,
       players:     playerNames,
@@ -2256,7 +2300,7 @@ function loadSavedGame() {
 
 function showResumeBanner(saved) {
   const banner = document.getElementById('resume-banner');
-  let desc = saved.type === 'Game01'
+  let desc = saved.type === 'GameBaseball' ? 'Baseball game' : saved.type === 'Game01'
     ? (saved.options.startScore || '?') + ' game'
     : saved.type === 'GameCutthroatCricket' ? 'Cutthroat Cricket game' : 'Cricket game';
   banner.querySelector('span').textContent = 'Resume ' + desc + ' in progress';
@@ -2510,6 +2554,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initBLE();
   initSetupScreen();
   initGame01Screen();
+  initBaseballScreen();
   initCricketScreen();
   initManualModal();
   initWinOverlay();

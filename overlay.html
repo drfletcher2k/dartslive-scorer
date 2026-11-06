@@ -690,6 +690,21 @@ function renderX01(data, landed) {
   return html + renderTurnBlock(s, renderDartBoxes(s, landed), total, 'Turn total');
 }
 
+function renderBaseballOverlay(data, landed) {
+  const s = data.state;
+  let html = '<div class="ov-head"><div class="ov-title">Baseball</div><div class="ov-sub">'
+    + (s.phase === 'won' ? 'Final · ' + s.inning + ' innings' : 'Inning ' + s.inning + ' · Aim at ' + s.target)
+    + '</div></div><div class="ov-players">';
+  s.players.forEach((p, i) => {
+    html += '<div class="ov-player' + (s.phase !== 'won' && i === s.currentPlayerIndex ? ' active' : '')
+      + '" style="' + colorVars(p.name, i) + '"><span class="nm">' + esc(p.name)
+      + '</span><span class="sc">' + p.score + '</span></div>';
+  });
+  const darts = turnDarts(s).darts;
+  return html + '</div>' + renderTurnBlock(s, renderCricketChips(s, landed),
+    darts.reduce((sum, d) => sum + d.pointsScored, 0), 'Runs');
+}
+
 function renderCricket(data, landed) {
   const s = data.state;
   const cutthroat = data.type === 'GameCutthroatCricket';
@@ -795,6 +810,7 @@ function render(data) {
   const t = turnDarts(s);
   const landed = landedFlags(t.darts, t.stale);
   document.getElementById('board').innerHTML =
+    data.type === 'GameBaseball' ? renderBaseballOverlay(data, landed) :
     data.type === 'Game01' ? renderX01(data, landed) : renderCricket(data, landed);
   renderChance(data);
   renderNow(data);

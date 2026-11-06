@@ -560,7 +560,10 @@ new EventSource('/api/live/stream').onmessage=e=>{
   let d; try{ d=JSON.parse(e.data); }catch(_){ return; }
   const s=d&&d.active&&d.type!=='Game01'?d.state:null;
   const on=!!(s&&s.players&&s.players.length);
-  if(on) roundNum.textContent=Math.floor((s.totalTurns||0)/s.players.length)+1;
+  if(on){
+    document.querySelector('#round span').textContent=d.type==='GameBaseball'?'Inning':'Round';
+    roundNum.textContent=d.type==='GameBaseball'?s.inning:Math.floor((s.totalTurns||0)/s.players.length)+1;
+  }
   hudEl.classList.toggle('round',on);
 };
 </script>

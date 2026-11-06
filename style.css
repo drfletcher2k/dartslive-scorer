@@ -3,6 +3,24 @@
    Fonts loaded via <link> in HTML (Barlow Condensed + Inter)
    ============================================================ */
 
+/* Baseball extends the existing dark scoreboard and control styles. */
+.baseball-layout { padding: clamp(16px, 3vw, 40px); overflow: auto; }
+.baseball-layout h1 { font: 800 3rem var(--font-score); }
+.baseball-layout h2 { color: var(--yellow); font: 700 2.5rem var(--font-score); margin: 8px 0; }
+#baseball-thrower { font-size: 1.5rem; font-weight: 700; margin: 12px 0; }
+.baseball-rules { color: var(--text); line-height: 1.6; max-width: 75ch; margin: 16px 0; }
+.baseball-table-wrap { overflow-x: auto; margin: 20px 0; }
+#baseball-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: clamp(16px, 2vw, 28px); }
+#baseball-table th, #baseball-table td { padding: 12px; text-align: center; border-bottom: 1px solid var(--border2); }
+#baseball-table th:first-child { text-align: left; min-width: 120px; }
+.baseball-current, .baseball-total { color: var(--yellow); font-weight: 800; }
+.baseball-active { background: var(--surface3); }
+.baseball-active th:first-child::after { content: ' · Batting'; color: var(--yellow); }
+#baseball-darts { font-size: 1.2rem; line-height: 1.6; margin: 16px 0; }
+.baseball-layout .turn-controls { flex-wrap: wrap; }
+.baseball-layout button:focus-visible, .baseball-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 :root {
   /* Surfaces */
   --bg:           #07090f;
