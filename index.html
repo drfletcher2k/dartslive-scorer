@@ -29,17 +29,25 @@
       <div class="setup-logo-panel">
         <div id="cricket-leaderboard">
           <div class="lb-title">Cricket Leaderboard</div>
+          <div class="lb-periods" role="tablist" aria-label="Leaderboard period">
+            <button type="button" id="lb-period-30" role="tab" data-days="30" aria-controls="lb-results" aria-selected="false" tabindex="-1">30 days</button>
+            <button type="button" id="lb-period-60" role="tab" data-days="60" aria-controls="lb-results" aria-selected="true">60 days</button>
+            <button type="button" id="lb-period-90" role="tab" data-days="90" aria-controls="lb-results" aria-selected="false" tabindex="-1">90 days</button>
+            <button type="button" id="lb-period-all" role="tab" data-days="all" aria-controls="lb-results" aria-selected="false" tabindex="-1">All time</button>
+          </div>
           <div class="lb-eligibility">
-            Eligible: 10+ games &middot; active within 90 days<br>
+            <span id="lb-eligibility-period">Eligible: 10+ games in the last 60 days</span><br>
             Rating: compared with a fair share of wins &middot; 1.0&times; is even
           </div>
-          <table class="lb-table">
-            <thead>
-              <tr><th>#</th><th>Player</th><th>W</th><th>GP</th><th>Win %</th><th>Last 5</th><th>Rating</th></tr>
-            </thead>
-            <tbody id="lb-tbody"></tbody>
-          </table>
-          <div class="lb-empty" id="lb-empty">No games recorded yet</div>
+          <div id="lb-results" role="tabpanel" aria-labelledby="lb-period-60" tabindex="0">
+            <table class="lb-table">
+              <thead>
+                <tr><th>#</th><th>Player</th><th>W</th><th>GP</th><th>Win %</th><th>Last 5</th><th>Rating</th></tr>
+              </thead>
+              <tbody id="lb-tbody"></tbody>
+            </table>
+            <div class="lb-empty" id="lb-empty">No games recorded yet</div>
+          </div>
         </div>
       </div>
 
@@ -2340,6 +2348,40 @@ function escHtml(str) {
 const USE_API = location.protocol !== 'file:';
 let lastHistoryFetchFailed = false;
 const LS_HISTORY_MIGRATED_KEY = 'dartslive-cricket-history-migrated';
+let leaderboardDays = 60;
+
+function filterLeaderboardHistory(history, days, now = Date.now()) {
+  if (days === null) return history;
+  const cutoff = now - days * 24 * 60 * 60 * 1000;
+  return history.filter(game => game.ts >= cutoff && game.ts <= now);
+}
+
+function initLeaderboardPeriods() {
+  const tabs = [...document.querySelectorAll('.lb-periods [role="tab"]')];
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => {
+      leaderboardDays = tab.dataset.days === 'all' ? null : Number(tab.dataset.days);
+      tabs.forEach(button => {
+        const selected = button === tab;
+        button.setAttribute('aria-selected', String(selected));
+        button.tabIndex = selected ? 0 : -1;
+      });
+      document.getElementById('lb-results').setAttribute('aria-labelledby', tab.id);
+      renderLeaderboard();
+    });
+    tab.addEventListener('keydown', event => {
+      let next;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      tabs[next].focus();
+      tabs[next].click();
+    });
+  });
+}
 
 // One-time migration: before the shared server existed, cricket history was
 // kept per-browser in localStorage. When serving over the API those old games
@@ -2506,10 +2548,14 @@ async function renderLeaderboard() {
   const history = await loadCricketHistory();
   const addedPlayerNames = rememberCustomPlayerNames(history.flatMap(game => game.players || []));
   if (addedPlayerNames) renderPlayerInputs();
-  const rows  = computeLeaderboard(history);
+  const periodHistory = filterLeaderboardHistory(history, leaderboardDays);
+  const rows  = computeLeaderboard(periodHistory);
   const tbody = document.getElementById('lb-tbody');
   const empty = document.getElementById('lb-empty');
   if (!tbody) return;
+  document.getElementById('lb-eligibility-period').textContent = leaderboardDays === null
+    ? 'Eligible: 10+ games all time · active within 90 days'
+    : `Eligible: 10+ games in the last ${leaderboardDays} days`;
 
   renderLowestRounds(history);
   renderTopMpr(history);
@@ -2519,9 +2565,11 @@ async function renderLeaderboard() {
     empty.style.display = '';
     empty.textContent = lastHistoryFetchFailed
       ? "Can't reach server — leaderboard unavailable"
-      : history.length
-        ? 'No eligible players yet — 10 games and one within 90 days required'
-        : 'No games recorded yet';
+      : periodHistory.length
+        ? leaderboardDays === null
+          ? 'No eligible players yet — 10 games and one within 90 days required'
+          : `No eligible players yet — 10 games in the last ${leaderboardDays} days required`
+        : leaderboardDays === null ? 'No games recorded yet' : `No games recorded in the last ${leaderboardDays} days`;
     empty.classList.toggle('lb-error', lastHistoryFetchFailed);
     return;
   }
@@ -2553,6 +2601,7 @@ async function renderLeaderboard() {
 window.addEventListener('DOMContentLoaded', () => {
   initBLE();
   initSetupScreen();
+  initLeaderboardPeriods();
   initGame01Screen();
   initBaseballScreen();
   initCricketScreen();
