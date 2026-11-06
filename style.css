@@ -386,6 +386,30 @@ body.epic-flash { animation: epic-flash 0.85s ease-out; }
   margin: -5px 0 12px;
 }
 
+#lb-rating-history svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.lb-chart-grid { stroke: var(--border); stroke-width: 1; }
+.lb-chart-even { stroke: var(--muted); stroke-dasharray: 6 5; }
+.lb-chart-label { fill: var(--muted); font: 16px var(--font-ui); }
+.lb-chart-point:hover { fill: var(--text); }
+.lb-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+.lb-chart-legend li { display: flex; align-items: center; gap: 5px; }
+.lb-chart-legend li > span:last-child:not(.lb-chart-swatch) { color: var(--muted); }
+.lb-chart-swatch { width: 14px; height: 3px; flex-shrink: 0; }
+
 .lb-table {
   width: 100%;
   border-collapse: collapse;

@@ -30,17 +30,19 @@
         <div id="cricket-leaderboard">
           <div class="lb-title">Cricket Leaderboard</div>
           <div class="lb-periods" role="tablist" aria-label="Leaderboard period">
+            <button type="button" id="lb-period-history" role="tab" data-days="history" aria-controls="lb-results" aria-selected="true">History</button>
             <button type="button" id="lb-period-30" role="tab" data-days="30" aria-controls="lb-results" aria-selected="false" tabindex="-1">30 days</button>
-            <button type="button" id="lb-period-60" role="tab" data-days="60" aria-controls="lb-results" aria-selected="true">60 days</button>
+            <button type="button" id="lb-period-60" role="tab" data-days="60" aria-controls="lb-results" aria-selected="false" tabindex="-1">60 days</button>
             <button type="button" id="lb-period-90" role="tab" data-days="90" aria-controls="lb-results" aria-selected="false" tabindex="-1">90 days</button>
             <button type="button" id="lb-period-all" role="tab" data-days="all" aria-controls="lb-results" aria-selected="false" tabindex="-1">All time</button>
           </div>
           <div class="lb-eligibility">
-            <span id="lb-eligibility-period">Eligible: 10+ games in the last 60 days</span><br>
+            <span id="lb-eligibility-period">Last 60 days · rolling 60-day rating · 10+ games per window</span><br>
             Rating: compared with a fair share of wins &middot; 1.0&times; is even
           </div>
-          <div id="lb-results" role="tabpanel" aria-labelledby="lb-period-60" tabindex="0">
-            <table class="lb-table">
+          <div id="lb-results" role="tabpanel" aria-labelledby="lb-period-history" tabindex="0">
+            <div id="lb-rating-history"></div>
+            <table class="lb-table" id="lb-ranking-table" hidden>
               <thead>
                 <tr><th>#</th><th>Player</th><th>W</th><th>GP</th><th>Win %</th><th>Last 5</th><th>Rating</th></tr>
               </thead>
@@ -2349,6 +2351,7 @@ const USE_API = location.protocol !== 'file:';
 let lastHistoryFetchFailed = false;
 const LS_HISTORY_MIGRATED_KEY = 'dartslive-cricket-history-migrated';
 let leaderboardDays = 60;
+let leaderboardView = 'history';
 
 function filterLeaderboardHistory(history, days, now = Date.now()) {
   if (days === null) return history;
@@ -2360,7 +2363,10 @@ function initLeaderboardPeriods() {
   const tabs = [...document.querySelectorAll('.lb-periods [role="tab"]')];
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
-      leaderboardDays = tab.dataset.days === 'all' ? null : Number(tab.dataset.days);
+      leaderboardView = tab.dataset.days === 'history' ? 'history' : 'ranking';
+      if (leaderboardView === 'ranking') {
+        leaderboardDays = tab.dataset.days === 'all' ? null : Number(tab.dataset.days);
+      }
       tabs.forEach(button => {
         const selected = button === tab;
         button.setAttribute('aria-selected', String(selected));
@@ -2445,9 +2451,9 @@ async function recordCricketResult(players, winner, rounds, mpr) {
   renderLeaderboard();
 }
 
-function computeLeaderboard(history) {
+function computeLeaderboard(history, now = Date.now()) {
   const map = {};
-  const recentCutoff = Date.now() - (90 * 24 * 60 * 60 * 1000);
+  const recentCutoff = now - (90 * 24 * 60 * 60 * 1000);
   history.forEach(game => {
     game.players.forEach(name => {
       if (!map[name]) map[name] = { name, games: 0, recentGames: 0, wins: 0, expected: 0 };
@@ -2471,6 +2477,74 @@ function computeLeaderboard(history) {
         .map(g => g.winner === p.name),
     }))
     .sort((a, b) => b.ratio - a.ratio || b.wins - a.wins);
+}
+
+// Daily snapshots use the same rating and eligibility as the 60-day table,
+// evaluated at each historical date, including games before the visible range.
+function buildRatingHistory(history, now = Date.now()) {
+  const day = 24 * 60 * 60 * 1000;
+  const times = Array.from({ length: 61 }, (_, i) => now - (60 - i) * day);
+  const snapshots = times.map(ts => new Map(
+    computeLeaderboard(filterLeaderboardHistory(history, 60, ts), ts)
+      .map(player => [player.name, player.ratio])
+  ));
+  const names = [...new Set(snapshots.flatMap(snapshot => [...snapshot.keys()]))].sort();
+  return names.map(name => ({
+    name,
+    points: times.map((ts, i) => ({ ts, rating: snapshots[i].get(name) ?? null })),
+  }));
+}
+
+function renderRatingHistory(history) {
+  const container = document.getElementById('lb-rating-history');
+  const series = buildRatingHistory(history);
+  if (!series.length) {
+    container.innerHTML = '';
+    return false;
+  }
+  const width = 600, height = 340;
+  const left = 48, right = 16, top = 20, bottom = 38;
+  const start = series[0].points[0].ts;
+  const end = series[0].points[60].ts;
+  const maxRating = Math.max(1, ...series.flatMap(player => player.points.map(point => point.rating || 0)));
+  const tickStep = Math.max(0.5, Math.ceil(maxRating / 4 * 2) / 2);
+  const ceiling = Math.ceil(maxRating / tickStep) * tickStep;
+  const x = ts => left + (ts - start) / (end - start) * (width - left - right);
+  const y = rating => height - bottom - rating / ceiling * (height - top - bottom);
+  const date = ts => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="lb-chart-title lb-chart-desc">` +
+    '<title id="lb-chart-title">Player rating over the last 60 days</title>' +
+    '<desc id="lb-chart-desc">Daily rolling 60-day ratings. Lines start after ten games and have gaps when fewer than ten games qualify. The dashed line at 1.0 is a fair share of wins. Player names and latest plotted ratings follow the graph.</desc>';
+  for (let tick = 0; tick <= ceiling; tick += tickStep) {
+    svg += `<line class="lb-chart-grid" x1="${left}" x2="${width - right}" y1="${y(tick)}" y2="${y(tick)}"/>` +
+      `<text class="lb-chart-label" x="${left - 8}" y="${y(tick) + 5}" text-anchor="end">${tick.toFixed(1)}×</text>`;
+  }
+  svg += `<line class="lb-chart-even" x1="${left}" x2="${width - right}" y1="${y(1)}" y2="${y(1)}"/>`;
+  [0, 0.5, 1].forEach((fraction, i) => {
+    const ts = start + fraction * (end - start);
+    svg += `<text class="lb-chart-label" x="${x(ts)}" y="${height - 10}" text-anchor="${['start', 'middle', 'end'][i]}">${escHtml(date(ts))}</text>`;
+  });
+  const legend = series.map((player, i) => {
+    const color = getPlayerColor(player.name, i).color;
+    let path = '', connected = false;
+    player.points.forEach(point => {
+      if (point.rating === null) { connected = false; return; }
+      path += `${connected ? 'L' : 'M'}${x(point.ts).toFixed(2)},${y(point.rating).toFixed(2)} `;
+      connected = true;
+    });
+    svg += `<path d="${path}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    const points = player.points.filter(point => point.rating !== null);
+    points.forEach((point, j) => {
+      svg += `<circle cx="${x(point.ts)}" cy="${y(point.rating)}" r="${j === points.length - 1 ? 3.5 : 4}" fill="${j === points.length - 1 ? color : 'transparent'}" class="lb-chart-point">` +
+        `<title>${escHtml(player.name)} · ${escHtml(date(point.ts))} · ${point.rating.toFixed(2)}×</title></circle>`;
+    });
+    const latest = points[points.length - 1];
+    return `<li><span class="lb-chart-swatch" style="background:${color}"></span>` +
+      `${escHtml(player.name)} <strong>${latest.rating.toFixed(2)}×</strong>` +
+      `${player.points[60].rating === null ? ` <span>(last ${escHtml(date(latest.ts))})</span>` : ''}</li>`;
+  }).join('');
+  container.innerHTML = svg + '</svg><ul class="lb-chart-legend" aria-label="Players and latest plotted ratings">' + legend + '</ul>';
+  return true;
 }
 
 // Distinct round counts, fewest first, each with the games that hit it. Ties
@@ -2553,12 +2627,27 @@ async function renderLeaderboard() {
   const tbody = document.getElementById('lb-tbody');
   const empty = document.getElementById('lb-empty');
   if (!tbody) return;
-  document.getElementById('lb-eligibility-period').textContent = leaderboardDays === null
+  const showHistory = leaderboardView === 'history';
+  document.getElementById('lb-ranking-table').hidden = showHistory;
+  document.getElementById('lb-rating-history').hidden = !showHistory;
+  document.getElementById('lb-eligibility-period').textContent = showHistory
+    ? 'Last 60 days · rolling 60-day rating · 10+ games per window'
+    : leaderboardDays === null
     ? 'Eligible: 10+ games all time · active within 90 days'
     : `Eligible: 10+ games in the last ${leaderboardDays} days`;
 
   renderLowestRounds(history);
   renderTopMpr(history);
+
+  if (showHistory) {
+    const hasHistory = renderRatingHistory(history);
+    empty.style.display = hasHistory ? 'none' : '';
+    empty.textContent = lastHistoryFetchFailed
+      ? "Can't reach server — rating history unavailable"
+      : 'No rating history yet — 10 games within a 60-day window required';
+    empty.classList.toggle('lb-error', lastHistoryFetchFailed);
+    return;
+  }
 
   if (rows.length === 0) {
     tbody.innerHTML = '';

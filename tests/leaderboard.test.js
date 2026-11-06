@@ -3,16 +3,18 @@ const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const match = html.match(/function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}\r?\n\r?\nfunction renderLowestRounds/);
+const match = html.match(/function computeLeaderboard\(history, now = Date.now\(\)\) \{[\s\S]*?\r?\n\}/);
 if (!match) {
   console.error('FAIL  could not find computeLeaderboard() in index.html');
   process.exit(1);
 }
 
-const source = match[0].replace(/\r?\n\r?\nfunction renderLowestRounds$/, '');
+const source = match[0];
 eval(source + ';globalThis.computeLeaderboard = computeLeaderboard;');
 const filterSource = html.match(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/)[0];
 eval(filterSource + ';globalThis.filterLeaderboardHistory = filterLeaderboardHistory;');
+const graphSource = html.match(/function buildRatingHistory\([\s\S]*?\r?\n\}/)[0];
+eval(graphSource + ';globalThis.buildRatingHistory = buildRatingHistory;');
 
 const now = Date.UTC(2026, 8, 1);
 Date.now = () => now;
@@ -38,6 +40,12 @@ const periodGames = [
 const periodRows = days => computeLeaderboard(filterLeaderboardHistory(periodGames, days))
   .find(row => row.name === 'Regular');
 const boundaryGames = [30 * day, 30 * day + 1, -1].map(age => ({ ts: now - age }));
+const ratingHistory = buildRatingHistory(periodGames);
+const regularHistory = ratingHistory.find(player => player.name === 'Regular');
+const gapHistory = buildRatingHistory([
+  ...games('Returning', 10, 90, 'Returning'),
+  ...games('Returning', 10, 1, 'Opponent'),
+]).find(player => player.name === 'Returning');
 const checks = [
   ['a non-winning participant with 10 recent appearances qualifies', names.includes('Participant')],
   ['win percentage is calculated from wins and games played', participant.winPercentage === 0],
@@ -53,7 +61,15 @@ const checks = [
   ], 30)).some(row => row.name === 'Occasional')],
   ['cutoff is inclusive and excludes older and future games', filterLeaderboardHistory(boundaryGames, 30).length === 1],
   ['filtering preserves the original history', periodGames.length === 40],
-  ['60 days is the initial period and selected tab', html.includes('let leaderboardDays = 60;') && /data-days="60"[^>]*aria-selected="true"/.test(html)],
+  ['history is the first and default tab, retaining the 60-day table', html.includes("let leaderboardView = 'history';") && /role="tablist"[^>]*>\s*<button[^>]*data-days="history"[^>]*aria-selected="true"/.test(html) && html.includes('let leaderboardDays = 60;')],
+  ['graph has daily snapshots covering the last 60 days', regularHistory.points.length === 61 && regularHistory.points[0].ts === now - 60 * day && regularHistory.points[60].ts === now],
+  ['historical rating uses games before the visible chart range', regularHistory.points[0].rating === 0],
+  ['latest graph rating equals the 60-day leaderboard rating', regularHistory.points[60].rating === periodRows(60).ratio],
+  ['historical eligibility is evaluated at the snapshot date', gapHistory.points[0].rating === 2],
+  ['graph leaves gaps when a player falls below ten games', gapHistory.points[45].rating === null && gapHistory.points[60].rating === 0],
+  ['players below ten games have no plotted rating', buildRatingHistory(games('Newcomer', 9, 1, 'Newcomer')).length === 0],
+  ['future results do not affect rating history', buildRatingHistory(games('Future', 10, -1, 'Future')).length === 0],
+  ['empty history produces no graph series', buildRatingHistory([]).length === 0],
 ];
 
 let failed = 0;
