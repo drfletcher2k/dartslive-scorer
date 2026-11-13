@@ -14,7 +14,7 @@
 - Scene: http://192.168.1.199:3181/scene.html; HA darts-view requires HTTP HA access.
 - OBS autolaunch remains disabled; user uses HA spectator view.
 - Darts win clip on Kitchen PC boosted 4.1 LUFS; in-room level pending next win.
-- The player dropdown excludes Grets and Abs McGee from browser-saved and history-derived choices.
+- The player dropdown uses the approved 17-name roster, capitalized and ordered by all-time Cricket appearances. Manual Entry remains available and does not add roster choices.
 
 ## In Progress
 - (none)

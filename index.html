@@ -507,50 +507,22 @@ const app = {
 
 const LS_KEY          = 'dartslive-scorer-game';
 const LS_HISTORY_KEY  = 'dartslive-cricket-history';
-const LS_CUSTOM_PLAYERS_KEY = 'dartslive-custom-players';
-const REMOVED_PLAYER_OPTIONS = new Set(['grets', 'abs mcgee']);
 
-function getCustomPlayerNames() {
-  try {
-    const names = JSON.parse(localStorage.getItem(LS_CUSTOM_PLAYERS_KEY) || '[]');
-    if (!Array.isArray(names)) return [];
-    const cleaned = cleanCustomPlayerNames(names);
-    if (JSON.stringify(cleaned) !== JSON.stringify(names)) {
-      localStorage.setItem(LS_CUSTOM_PLAYERS_KEY, JSON.stringify(cleaned));
-    }
-    return cleaned;
-  } catch (e) { return []; }
-}
+const PLAYER_ROSTER = PREDEFINED_PLAYERS.concat([
+  'Arva', 'big fox', 'carl', 'Graham', 'J-Bone', 'Maddox', 'Tim', 'Whitey',
+]);
+let playerOptions = sortPlayerRoster([]);
 
-function cleanCustomPlayerNames(names) {
-  const normalized = names.map(name => String(name || '').trim())
-    .filter(name => name && !REMOVED_PLAYER_OPTIONS.has(name.toLowerCase()));
-  return normalized.filter((name, i) => {
-    const lowerName = name.toLowerCase();
-    return !normalized.some((other, j) => {
-      const lowerOther = other.toLowerCase();
-      if (i === j || lowerOther === lowerName || !lowerOther.startsWith(lowerName)) return false;
-      for (let len = lowerName.length + 1; len < lowerOther.length; len++) {
-        if (!normalized.some(entry => entry.toLowerCase() === lowerOther.slice(0, len))) return false;
-      }
-      return true;
-    });
-  });
-}
-
-function rememberCustomPlayerName(name) {
-  name = String(name || '').trim();
-  if (!name || PREDEFINED_PLAYERS.includes(name) || REMOVED_PLAYER_OPTIONS.has(name.toLowerCase())) return false;
-
-  const names = getCustomPlayerNames();
-  if (names.some(existing => existing.toLowerCase() === name.toLowerCase())) return false;
-  names.push(name);
-  try { localStorage.setItem(LS_CUSTOM_PLAYERS_KEY, JSON.stringify(names)); } catch (e) {}
-  return true;
-}
-
-function rememberCustomPlayerNames(names) {
-  return names.reduce((changed, name) => rememberCustomPlayerName(name) || changed, false);
+function sortPlayerRoster(history) {
+  const gamesPlayed = new Map();
+  for (const game of history) {
+    const names = new Set((game.players || []).filter(name => typeof name === 'string')
+      .map(name => name.trim().toLowerCase()));
+    for (const name of names) gamesPlayed.set(name, (gamesPlayed.get(name) || 0) + 1);
+  }
+  return PLAYER_ROSTER.slice().sort((a, b) =>
+    (gamesPlayed.get(b.toLowerCase()) || 0) - (gamesPlayed.get(a.toLowerCase()) || 0)
+      || a.localeCompare(b, undefined, { sensitivity: 'base' }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1225,15 +1197,14 @@ function initSetupScreen() {
 function renderPlayerInputs() {
   const list = document.getElementById('player-list');
   list.innerHTML = '';
-  const playerOptions = PREDEFINED_PLAYERS.concat(getCustomPlayerNames())
-    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-
   app.players.forEach((name, i) => {
     const isManual = !playerOptions.includes(name);
     const pc = getPlayerColor(name, i);
 
-    const optionsHtml = playerOptions.map(n =>
-      `<option value="${escHtml(n)}"${n === name ? ' selected' : ''}>${escHtml(n)}</option>`
+    const optionsHtml = playerOptions.map(n => {
+      const label = n.replace(/(^| )([a-z])/g, (_, space, initial) => space + initial.toUpperCase());
+      return `<option value="${escHtml(n)}"${n === name ? ' selected' : ''}>${escHtml(label)}</option>`;
+    }
     ).join('') + `<option value="__manual__"${isManual ? ' selected' : ''}>Manual Entry</option>`;
 
     const row = document.createElement('div');
@@ -1281,10 +1252,6 @@ function renderPlayerInputs() {
       const dot = inp.closest('.player-row').querySelector('.player-color-dot');
       dot.style.background = pc.color;
       dot.style.boxShadow = '0 0 8px ' + pc.glow;
-    });
-    inp.addEventListener('blur', () => {
-      const name = inp.value.trim();
-      if (name) rememberCustomPlayerName(name);
     });
   });
 
@@ -2649,8 +2616,11 @@ function renderTopMpr(history) {
 
 async function renderLeaderboard() {
   const history = await loadCricketHistory();
-  const addedPlayerNames = rememberCustomPlayerNames(history.flatMap(game => game.players || []));
-  if (addedPlayerNames) renderPlayerInputs();
+  const sortedRoster = sortPlayerRoster(history);
+  if (sortedRoster.some((name, i) => name !== playerOptions[i])) {
+    playerOptions = sortedRoster;
+    renderPlayerInputs();
+  }
   const periodHistory = filterLeaderboardHistory(history, leaderboardDays);
   const rows  = computeLeaderboard(periodHistory);
   const tbody = document.getElementById('lb-tbody');
