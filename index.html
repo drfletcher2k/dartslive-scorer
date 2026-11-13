@@ -508,6 +508,7 @@ const app = {
 const LS_KEY          = 'dartslive-scorer-game';
 const LS_HISTORY_KEY  = 'dartslive-cricket-history';
 const LS_CUSTOM_PLAYERS_KEY = 'dartslive-custom-players';
+const REMOVED_PLAYER_OPTIONS = new Set(['grets', 'abs mcgee']);
 
 function getCustomPlayerNames() {
   try {
@@ -522,7 +523,8 @@ function getCustomPlayerNames() {
 }
 
 function cleanCustomPlayerNames(names) {
-  const normalized = names.map(name => String(name || '').trim()).filter(Boolean);
+  const normalized = names.map(name => String(name || '').trim())
+    .filter(name => name && !REMOVED_PLAYER_OPTIONS.has(name.toLowerCase()));
   return normalized.filter((name, i) => {
     const lowerName = name.toLowerCase();
     return !normalized.some((other, j) => {
@@ -538,7 +540,7 @@ function cleanCustomPlayerNames(names) {
 
 function rememberCustomPlayerName(name) {
   name = String(name || '').trim();
-  if (!name || PREDEFINED_PLAYERS.includes(name)) return false;
+  if (!name || PREDEFINED_PLAYERS.includes(name) || REMOVED_PLAYER_OPTIONS.has(name.toLowerCase())) return false;
 
   const names = getCustomPlayerNames();
   if (names.some(existing => existing.toLowerCase() === name.toLowerCase())) return false;
