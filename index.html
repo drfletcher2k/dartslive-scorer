@@ -271,7 +271,7 @@
           </div>
           <div class="chip-throw-text">
             <span class="chip-multiplier">—</span>
-            <span class="chip-number"></span>
+            <span class="chip-recipients"></span>
           </div>
         </div>
         <div class="cricket-dart-chip" id="ckt-chip-1" data-filled="0">
@@ -296,7 +296,7 @@
           </div>
           <div class="chip-throw-text">
             <span class="chip-multiplier">—</span>
-            <span class="chip-number"></span>
+            <span class="chip-recipients"></span>
           </div>
         </div>
         <div class="cricket-dart-chip" id="ckt-chip-2" data-filled="0">
@@ -321,7 +321,7 @@
           </div>
           <div class="chip-throw-text">
             <span class="chip-multiplier">—</span>
-            <span class="chip-number"></span>
+            <span class="chip-recipients"></span>
           </div>
         </div>
       </div>
@@ -836,16 +836,21 @@ function _showTurnSummaryOverlay(data, ms) {
   const dartList = data.darts.slice(0, 3);
   while (dartList.length < 3) dartList.push(null);
   const chipSvg = `<svg viewBox="0 0 190 58" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="30,29 0,5 17,29" fill="#cc1f35"/><polygon points="30,29 0,53 17,29" fill="#cc1f35"/><polygon points="30,29 10,13 22,29" fill="#f03050" opacity="0.75"/><polygon points="30,29 10,45 22,29" fill="#f03050" opacity="0.75"/><rect x="30" y="26.5" width="40" height="5" rx="2.5" fill="#3d5170"/><rect x="70" y="21" width="66" height="16" rx="8" fill="#b87c10"/><rect x="70" y="21" width="66" height="6" rx="4" fill="#e8a830" opacity="0.55"/><rect x="83" y="21" width="2.5" height="16" rx="1" fill="#7a5008"/><rect x="93" y="21" width="2.5" height="16" rx="1" fill="#7a5008"/><rect x="103" y="21" width="2.5" height="16" rx="1" fill="#7a5008"/><rect x="113" y="21" width="2.5" height="16" rx="1" fill="#7a5008"/><rect x="136" y="23" width="12" height="12" rx="2" fill="#6e84a8"/><polygon points="148,29 190,29 148,26 148,32" fill="#c0cee0"/></svg>`;
-  dartList.forEach((d) => {
+  dartList.forEach((d, i) => {
     const chip = document.createElement('div');
-    chip.className = 'cricket-dart-chip';
+    chip.className = 'cricket-dart-chip' + (data.gameType === 'cricket' ? ' cricket-hit-chip' : '');
     let labelText = '—';
+    let recipients = '';
     if (d) {
       labelText = formatDartLabel(d.segment.label);
       if (data.gameType === 'cricket') {
+        const { mark, recipients: names } = cricketDartDetails(
+          app.game.state.players, data.playerIdx, data.darts, i, data.isCutthroat);
+        if (mark) labelText += ' ' + mark;
+        recipients = names ? 'To ' + names : '';
         if (d.pointsScored > 0) {
           chip.classList.add('scored');
-          labelText += '  ' + (data.isCutthroat ? 'DEALT +' : '+') + d.pointsScored;
+          labelText += '  +' + d.pointsScored;
         } else {
           chip.classList.add('filled', dartVerdictClass(d, { cricket: true }));
         }
@@ -858,7 +863,8 @@ function _showTurnSummaryOverlay(data, ms) {
         }
       }
     }
-    chip.innerHTML = `<div class="chip-dart-diamond"><div class="chip-dart-svg-wrap">${chipSvg}</div></div><div class="chip-throw-text"><span class="chip-multiplier">${labelText}</span><span class="chip-number"></span></div>`;
+    chip.innerHTML = `<div class="chip-dart-diamond"><div class="chip-dart-svg-wrap">${chipSvg}</div></div><div class="chip-throw-text"><span class="chip-multiplier">${labelText}</span><span class="chip-recipients"></span></div>`;
+    chip.querySelector('.chip-recipients').textContent = recipients;
     dartsRow.appendChild(chip);
   });
 
@@ -1625,6 +1631,21 @@ function renderCricket() {
   pushLive();
 }
 
+// Only the current or just-completed turn is shown. Opponent marks have not
+// changed during that turn, and later hits can be subtracted from the thrower's marks.
+function cricketDartDetails(players, thrower, darts, index, cutthroat) {
+  const { number, pointsScored } = darts[index];
+  if (number == null) return { mark: '', recipients: '' };
+  const laterMarks = darts.slice(index + 1).reduce((sum, dart) =>
+    sum + (dart.number === number ? dart.segment.multiplier : 0), 0);
+  const mark = GameCricket.marksDisplay(players[thrower].marks[number] - laterMarks);
+  const recipients = cutthroat && pointsScored > 0
+    ? players.filter((player, i) => i !== thrower && player.marks[number] < 3)
+      .map(player => player.name).join(', ')
+    : '';
+  return { mark, recipients };
+}
+
 function updateCricketGrid() {
   const s = app.game.state;
   const numbers = CRICKET_NUMBERS;
@@ -1882,6 +1903,9 @@ function updateRecordChance(s) {
 function updateCricketSide() {
   const s = app.game.state;
   const turn = s.currentTurn;
+  const finishedTurn = s.phase === 'won' ? s.history[0] : null;
+  const darts = finishedTurn ? finishedTurn.darts : turn.darts;
+  const thrower = finishedTurn ? finishedTurn.playerIndex : s.currentPlayerIndex;
   const bleConnected = app.ble && app.ble.connected;
 
   updateRecordChance(s);
@@ -1934,13 +1958,16 @@ function updateCricketSide() {
     const chip   = document.getElementById('ckt-chip-' + i);
     const wasFilled = chip.dataset.filled === '1';
     const multEl = chip.querySelector('.chip-multiplier');
-    const numEl  = chip.querySelector('.chip-number');
+    const recipientsEl = chip.querySelector('.chip-recipients');
 
-    chip.className = 'cricket-dart-chip';
-    const dart = turn.darts[i];
+    chip.className = 'cricket-dart-chip cricket-hit-chip';
+    const dart = darts[i];
     if (dart) {
-      multEl.textContent = formatDartLabel(dart.segment.label) + (dart.pointsScored > 0 ? '  +' + dart.pointsScored : '');
-      numEl.textContent  = '';
+      const { mark, recipients } = cricketDartDetails(s.players, thrower, darts, i,
+        app.game instanceof GameCutthroatCricket);
+      multEl.textContent = [formatDartLabel(dart.segment.label), mark,
+        dart.pointsScored > 0 ? '+' + dart.pointsScored : ''].filter(Boolean).join(' ');
+      recipientsEl.textContent = recipients ? 'To ' + recipients : '';
       if (dart.pointsScored > 0) {
         chip.classList.add('scored');
       } else {
@@ -1948,7 +1975,7 @@ function updateCricketSide() {
       }
     } else {
       multEl.textContent = '—';
-      numEl.textContent  = '';
+      recipientsEl.textContent = '';
       if (bleConnected && i === turn.dartCount && s.phase !== 'won') {
         chip.classList.add('next-slot');
       }

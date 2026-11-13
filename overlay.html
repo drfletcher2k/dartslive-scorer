@@ -268,6 +268,19 @@
     letter-spacing: -0.02em;
     line-height: 1;
   }
+  .ckt-chip.has-details .chip-text { flex-direction: column; align-items: stretch; gap: 0.14rem; }
+  .chip-hit { display: flex; align-items: baseline; gap: 0.4rem; }
+  .chip-text:has(.chip-mark) .chip-multiplier { font-size: min(49cqh, 12cqw); }
+  .chip-text:has(.chip-mark) .chip-number { font-size: min(58cqh, 15cqw); }
+  .chip-mark { color: var(--text); font-size: min(48cqh, 11cqw); line-height: 1; }
+  .chip-recipients {
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: min(19cqh, 4.2cqw);
+    line-height: 1.1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .ckt-chip.filled { border-style: solid; border-color: var(--border2); }
   .ckt-chip.filled .chip-multiplier { color: var(--text); opacity: 0.7; }
   .ckt-chip.filled .chip-number { color: var(--text); }
@@ -625,14 +638,15 @@ function verdictCls(d, cricket) {
   return worth ? 'scored-dart' : 'dead-dart';
 }
 
-function renderCricketChips(state, landed) {
+function renderCricketChips(state, landed, cutthroat) {
   const t = turnDarts(state);
   const live = !t.stale;
+  const thrower = live ? state.currentPlayerIndex : state.history[0].playerIndex;
   let html = '<div class="ckt-col">';
   for (let i = 0; i < 3; i++) {
     const d = t.darts[i];
     let cls = 'ckt-chip';
-    let word = '—', num = '';
+    let word = '—', num = '', mark = '', recipients = '';
     if (d) {
       const p = parseDartLabel(d.segment.label);
       word = p.word;
@@ -641,14 +655,31 @@ function renderCricketChips(state, landed) {
       else if (d.pointsScored > 0) cls += ' scored';
       else                         cls += ' filled ' + verdictCls(d, true);
       if (landed[i]) cls += ' dart-landed';
+      if (cutthroat !== undefined && d.number != null && state.players[thrower]) {
+        const laterMarks = t.darts.slice(i + 1).reduce((sum, dart) =>
+          sum + (dart.number === d.number ? dart.segment.multiplier : 0), 0);
+        const count = state.players[thrower].marks[d.number] - laterMarks;
+        mark = count >= 3 ? '⊗' : marksDisplay(count);
+        if (cutthroat && d.pointsScored > 0) {
+          const names = state.players.filter((player, j) => j !== thrower && player.marks[d.number] < 3)
+            .map(player => player.name).join(', ');
+          if (names) {
+            recipients = '+' + d.pointsScored + ' to ' + names;
+            cls += ' has-details';
+          }
+        }
+      }
     } else if (live && i === state.currentTurn.dartCount && state.phase !== 'won') {
       cls += ' next-slot';
     }
     html += '<div class="' + cls + '">'
           + '<div class="chip-diamond"><div class="chip-svg-wrap">' + DART_SVG + '</div></div>'
           + '<div class="chip-text">'
+          + (recipients ? '<div class="chip-hit">' : '')
           + '<span class="chip-multiplier">' + esc(word) + '</span>'
           + '<span class="chip-number">' + esc(num) + '</span>'
+          + (mark ? '<span class="chip-mark">' + esc(mark) + '</span>' : '')
+          + (recipients ? '</div><span class="chip-recipients">' + esc(recipients) + '</span>' : '')
           + '</div></div>';
   }
   return html + '</div>';
@@ -733,7 +764,7 @@ function renderCricket(data, landed) {
 
   const t = turnDarts(s);
   const total = t.darts.reduce((sum, d) => sum + (d.pointsScored || 0), 0);
-  return html + renderTurnBlock(s, renderCricketChips(s, landed), total, cutthroat ? 'Dealt' : 'Points');
+  return html + renderTurnBlock(s, renderCricketChips(s, landed, cutthroat), total, cutthroat ? 'Dealt' : 'Points');
 }
 
 // The banner lives outside the rebuilt board so its flash isn't restarted by

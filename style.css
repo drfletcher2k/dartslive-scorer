@@ -1445,6 +1445,37 @@ table.cricket-table {
   line-height: 1;
 }
 
+.cricket-hit-chip {
+  gap: clamp(8px, 1.3vw, 14px);
+  padding: clamp(6px, 1.2vh, 14px) clamp(12px, 1.7vw, 20px);
+}
+
+.cricket-hit-chip .chip-dart-diamond {
+  width: clamp(32px, 6vw, 90px);
+  height: clamp(32px, 6vw, 90px);
+}
+
+.cricket-hit-chip .chip-dart-svg-wrap svg { width: clamp(42px, 8vw, 120px); }
+
+.cricket-hit-chip .chip-throw-text {
+  container-type: inline-size;
+}
+
+.cricket-dart-chip.cricket-hit-chip .chip-throw-text .chip-multiplier {
+  font-size: clamp(15px, 10.5cqw, 7vh);
+  letter-spacing: 0.02em;
+}
+
+.chip-recipients {
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: clamp(13px, 6.5cqw, 24px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.chip-recipients:empty { display: none; }
+
 .cricket-dart-chip.filled {
   border-style: solid;
   border-color: var(--border2);

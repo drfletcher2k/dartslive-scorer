@@ -9,7 +9,8 @@
 - npm test, inline JS syntax and whitespace checks pass; graph/table and Home-key navigation verified at desktop/mobile widths.
 - Static change is live without service restart; no server/scoring engine/history changes.
 - Baseball supports nine innings, equal turns, extra innings, BLE/manual input, undo, save/resume and spectator view.
-- Existing overlay.html work preserved outside commit.
+- Cricket dart chips show the mark after each hit and Cutthroat point recipients on the scorer, turn summary, and OBS column overlay.
+- Existing overlay marks-table changes remain in the working tree.
 - Scene: http://192.168.1.199:3181/scene.html; HA darts-view requires HTTP HA access.
 - OBS autolaunch remains disabled; user uses HA spectator view.
 - Darts win clip on Kitchen PC boosted 4.1 LUFS; in-room level pending next win.
