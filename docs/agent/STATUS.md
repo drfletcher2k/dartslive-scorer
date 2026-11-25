@@ -3,11 +3,11 @@
 ## Current State
 - NSSM serves HTTPS scorer on 3180 and LAN spectator scene on HTTP 3181.
 - Landing Cricket leaderboard opens to History, now the first tab, showing player rating lines over the last 60 days.
-- Daily historical snapshots use rolling 60-day wins/expected wins, 10-game eligibility, gaps below eligibility and historical timestamps.
 - Existing 30/60/90-day and All time table tabs remain; all-time activity rule and separate record panels unchanged.
 - npm test, inline JS syntax and whitespace checks pass; graph/table and Home-key navigation verified at desktop/mobile widths.
 - Baseball supports nine innings, equal turns, extra innings, BLE/manual input, undo, save/resume and spectator view.
 - Cricket dart chips show the mark after each hit and Cutthroat point recipients on the scorer, turn summary, and OBS column overlay.
+- Win: 10 s rainbow screen with "<name> IS THE BEST AROUND" (tap skips), then the usual win screen and 20 s auto-dismiss.
 - Cricket hits pulse the full screen in the thrower's colour on the scorer and the bar scene: 1/2/3 blinks = single/double/triple, long blinks = bull, dark dim = dead dart.
 - Existing overlay marks-table changes remain in the working tree.
 - Scene: http://192.168.1.199:3181/scene.html; HA darts-view requires HTTP HA access; OBS autolaunch stays disabled.

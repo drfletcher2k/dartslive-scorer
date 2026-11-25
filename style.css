@@ -1782,6 +1782,63 @@ table.cricket-table {
   animation: particle-fall linear forwards;
 }
 
+/* Rainbow celebration shown for the first seconds after a win. Colours glide
+   (no hard strobe); the text keeps a heavy dark outline so every hue reads. */
+.win-celebrate { display: none; }
+.win-overlay.celebrating > :not(#win-particles):not(.win-celebrate) { display: none; }
+.win-overlay.celebrating #win-particles { z-index: 3; }
+.win-overlay.celebrating .win-celebrate {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  align-items: center;
+  justify-content: center;
+  padding: 4vmin;
+  cursor: pointer;
+  background: linear-gradient(120deg, #ff2d55, #ff8c00, #ffd60a, #32d74b, #0a84ff, #5e5ce6, #bf5af2, #ff2d55);
+  background-size: 400% 400%;
+  animation: wc-rainbow 3s linear infinite, wc-pulse 1s ease-in-out infinite;
+}
+@keyframes wc-rainbow {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 400% 50%; }
+}
+@keyframes wc-pulse {
+  0%, 100% { filter: brightness(0.75) saturate(1.2); }
+  50%      { filter: brightness(1.15) saturate(1.4); }
+}
+.wc-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1vmin;
+  font-family: var(--font-score);
+  font-weight: 900;
+  text-transform: uppercase;
+  text-align: center;
+  line-height: 0.9;
+  -webkit-text-stroke: max(3px, 0.6vmin) #0a0a14;
+  paint-order: stroke fill;
+  text-shadow: 0 0.8vmin 0 #0a0a14, 0 0 4vmin rgba(0,0,0,0.6);
+  animation: wc-text-color 2s steps(1) infinite, wc-text-beat 1s ease-in-out infinite;
+}
+.wc-name { font-size: clamp(4rem, 22vmin, 16rem); letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.wc-tag  { font-size: clamp(2rem, 10vmin, 7rem); letter-spacing: 0.04em; }
+@keyframes wc-text-color {
+  0%   { color: #ffffff; }
+  25%  { color: #fff200; }
+  50%  { color: #7dffea; }
+  75%  { color: #ffd1f0; }
+}
+@keyframes wc-text-beat {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .win-overlay.celebrating .win-celebrate, .wc-text { animation-duration: 6s, 4s; }
+}
+
 .win-trophy {
   font-size: 76px;
   animation: win-trophy-bounce 0.65s cubic-bezier(0.34,1.56,0.64,1) both;

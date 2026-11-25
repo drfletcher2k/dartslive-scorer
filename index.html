@@ -389,6 +389,9 @@
      ============================================================ -->
 <div class="win-overlay" id="win-overlay">
   <div id="win-particles"></div>
+  <div class="win-celebrate" id="win-celebrate">
+    <div class="wc-text"><span class="wc-name" id="wc-name"></span><span class="wc-tag">is the best around</span></div>
+  </div>
   <div class="win-trophy">🎯</div>
   <div class="win-title">Winner!</div>
   <div class="win-name"  id="win-name">—</div>
@@ -2235,26 +2238,46 @@ function spawnWinParticles() {
 
 const WIN_AUTO_DISMISS_MS = 20000;
 let winAutoDismissTimer = null;
+const WIN_CELEBRATE_MS = 10000;
+let winCelebrateTimer = null;
 
 function showWin(playerName) {
   clearLockout();
   document.getElementById('win-name').textContent = playerName;
-  document.getElementById('win-overlay').classList.add('visible');
+  document.getElementById('wc-name').textContent = playerName;
+  document.getElementById('win-overlay').classList.add('visible', 'celebrating');
   spawnWinParticles();
   notifyLed('winner');
 
+  // Rainbow celebration first; the normal win screen (Rematch etc.) follows
+  // after WIN_CELEBRATE_MS or a tap, then the usual auto-dismiss countdown.
   clearTimeout(winAutoDismissTimer);
-  winAutoDismissTimer = setTimeout(dismissWinOverlayToSetup, WIN_AUTO_DISMISS_MS);
+  clearTimeout(winCelebrateTimer);
+  winCelebrateTimer = setTimeout(endWinCelebration, WIN_CELEBRATE_MS);
+}
+
+function endWinCelebration() {
+  clearTimeout(winCelebrateTimer);
+  const ov = document.getElementById('win-overlay');
+  if (!ov.classList.contains('celebrating')) return;
+  ov.classList.remove('celebrating');
+  clearTimeout(winAutoDismissTimer);
+  if (ov.classList.contains('visible')) {
+    winAutoDismissTimer = setTimeout(dismissWinOverlayToSetup, WIN_AUTO_DISMISS_MS);
+  }
 }
 
 function dismissWinOverlayToSetup() {
-  document.getElementById('win-overlay').classList.remove('visible');
+  clearTimeout(winCelebrateTimer);
+  document.getElementById('win-overlay').classList.remove('visible', 'celebrating');
   localStorage.removeItem(LS_KEY);
   app.game = null;
   showScreen('setup');
 }
 
 function initWinOverlay() {
+  document.getElementById('win-celebrate').addEventListener('click', endWinCelebration);
+
   document.getElementById('btn-win-newgame').addEventListener('click', () => {
     clearTimeout(winAutoDismissTimer);
     dismissWinOverlayToSetup();
@@ -2262,7 +2285,8 @@ function initWinOverlay() {
 
   document.getElementById('btn-win-rematch').addEventListener('click', () => {
     clearTimeout(winAutoDismissTimer);
-    document.getElementById('win-overlay').classList.remove('visible');
+    clearTimeout(winCelebrateTimer);
+    document.getElementById('win-overlay').classList.remove('visible', 'celebrating');
     startRematch();
   });
 }
