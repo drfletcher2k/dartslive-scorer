@@ -874,6 +874,8 @@ function render(data) {
     prevChanceKey = null;
     prevDartKeys = [];
     prevHitId = null;
+    if (prevWinKey) postWin(null);
+    prevWinKey = null;
     return;
   }
   if (!document.getElementById('board')) {
@@ -889,6 +891,24 @@ function render(data) {
   renderChance(data);
   renderNow(data);
   renderHit(data);
+  renderWin(data);
+}
+
+// Win celebration mirrors the scorer's rainbow screen. scene.html draws it over
+// the whole stage; a key seen on the first frame doesn't replay after a reload.
+let prevWinKey;
+function renderWin(data) {
+  const s = data.state;
+  const won = s.phase === 'won' && s.winner != null && s.players[s.winner];
+  const key = won ? 'won:' + s.winner + ':' + s.players[s.winner].name : '';
+  if (prevWinKey === undefined || key === prevWinKey) { prevWinKey = key; return; }
+  prevWinKey = key;
+  postWin(won ? s.players[s.winner].name : null);
+}
+
+function postWin(name) {
+  if (window.parent === window) return;
+  window.parent.postMessage({ type: 'win', name }, location.origin);
 }
 
 // EventSource reconnects on its own if the server restarts

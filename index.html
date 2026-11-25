@@ -11,6 +11,15 @@
 </head>
 <body>
 <div class="hit-flash" id="hit-flash" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="chalk-filter" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" result="warp"/>
+    <feDisplacementMap in="SourceGraphic" in2="warp" scale="4" result="rough"/>
+    <feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="1" seed="9" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.4 0 0 0 -0.45" result="grainA"/>
+    <feComposite in="rough" in2="grainA" operator="in"/>
+  </filter>
+</svg>
 
 <!-- ============================================================
      SETUP SCREEN
@@ -819,16 +828,18 @@ function _showTurnSummaryOverlay(data, ms) {
     chip.className = 'cricket-dart-chip' + (data.gameType === 'cricket' ? ' cricket-hit-chip' : '');
     let labelText = '—';
     let recipients = '';
+    let markHtml = '';
+    let ptsText = '';
     if (d) {
       labelText = formatDartLabel(d.segment.label);
       if (data.gameType === 'cricket') {
-        const { mark, recipients: names } = cricketDartDetails(
+        const { mark, recipients: names, marksAfter } = cricketDartDetails(
           app.game.state.players, data.playerIdx, data.darts, i, data.isCutthroat);
-        if (mark) labelText += ' ' + mark;
         recipients = names ? 'To ' + names : '';
+        markHtml = mark ? chalkMarkSvg(marksAfter, d.segment.multiplier || 1) : '';
         if (d.pointsScored > 0) {
           chip.classList.add('scored');
-          labelText += '  +' + d.pointsScored;
+          ptsText = '+' + d.pointsScored;
         } else {
           chip.classList.add('filled', dartVerdictClass(d, { cricket: true }));
         }
@@ -841,7 +852,12 @@ function _showTurnSummaryOverlay(data, ms) {
         }
       }
     }
-    chip.innerHTML = `<div class="chip-dart-diamond"><div class="chip-dart-svg-wrap">${chipSvg}</div></div><div class="chip-throw-text"><span class="chip-multiplier">${labelText}</span><span class="chip-recipients"></span></div>`;
+    const cols = data.gameType === 'cricket';
+    chip.innerHTML = `<div class="chip-dart-diamond"><div class="chip-dart-svg-wrap">${chipSvg}</div></div><div class="chip-throw-text${cols ? ' chip-cols' : ''}"><span class="chip-multiplier"></span>`
+      + (cols ? `<span class="chip-mark">${markHtml}</span><span class="chip-pts"></span>` : '')
+      + '<span class="chip-recipients"></span></div>';
+    chip.querySelector('.chip-multiplier').textContent = labelText;
+    if (cols) chip.querySelector('.chip-pts').textContent = ptsText;
     chip.querySelector('.chip-recipients').textContent = recipients;
     dartsRow.appendChild(chip);
   });
@@ -1611,12 +1627,33 @@ function cricketDartDetails(players, thrower, darts, index, cutthroat) {
   if (number == null) return { mark: '', recipients: '' };
   const laterMarks = darts.slice(index + 1).reduce((sum, dart) =>
     sum + (dart.number === number ? dart.segment.multiplier : 0), 0);
-  const mark = GameCricket.marksDisplay(players[thrower].marks[number] - laterMarks);
+  const marksAfter = players[thrower].marks[number] - laterMarks;
+  const mark = GameCricket.marksDisplay(marksAfter);
   const recipients = cutthroat && pointsScored > 0
     ? players.filter((player, i) => i !== thrower && player.marks[number] < 3)
       .map(player => player.name).join(', ')
     : '';
-  return { mark, recipients };
+  return { mark, recipients, marksAfter };
+}
+
+// Cricket mark as chalk strokes: "/", then "\", then the closing circle.
+// Strokes this dart added draw on in order; earlier ones are already there.
+const CHALK_STROKES = [
+  'M30 80 C40 64 55 44 72 20',
+  'M28 22 C44 38 58 58 74 80',
+  'M50 7 C76 6 94 26 93 50 C92 76 72 94 48 93 C24 92 6 72 8 48 C10 25 28 9 54 9',
+];
+function chalkMarkSvg(after, added) {
+  const total = Math.min(Math.max(after, 0), 3);
+  const before = Math.min(Math.max(after - Math.max(added, 0), 0), 3);
+  let html = '';
+  for (let i = 0; i < total; i++) {
+    const draw = i >= before;
+    const delay = draw ? ((i - before) * 0.28).toFixed(2) : 0;
+    html += `<path d="${CHALK_STROKES[i]}" pathLength="1" class="${draw ? 'chalk-draw' : ''}"`
+      + (draw ? ` style="animation-delay:${delay}s"` : '') + '/>';
+  }
+  return html ? `<svg class="chalk-mark" viewBox="0 0 100 100" aria-hidden="true">${html}</svg>` : '';
 }
 
 function updateCricketGrid() {

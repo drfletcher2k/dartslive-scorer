@@ -2533,6 +2533,51 @@ table.cricket-table {
   letter-spacing: 3px;
 }
 
+/* ── Between-throws Cricket chips: dart | chalk mark | points columns ── */
+.tso-darts-row .chip-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24% 22%;
+  align-items: center;
+  column-gap: 0;
+}
+.tso-darts-row .chip-cols > .chip-multiplier { padding-right: 0.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tso-darts-row .chip-cols > .chip-mark,
+.tso-darts-row .chip-cols > .chip-pts {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 2px solid var(--border2);
+}
+.tso-darts-row .chip-cols > .chip-pts {
+  font-family: var(--font-score);
+  font-weight: 900;
+  font-size: clamp(15px, 10.5cqw, 7vh);
+  color: var(--green);
+  line-height: 1;
+}
+.tso-darts-row .chip-cols > .chip-recipients { grid-column: 1 / -1; }
+.chalk-mark {
+  width: min(100%, clamp(44px, 22cqw, 14vh));
+  height: auto;
+  overflow: visible;
+  filter: url(#chalk-filter);
+}
+.chalk-mark path {
+  fill: none;
+  stroke: #f2efe6;
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chalk-mark path.chalk-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: chalk-draw 0.26s ease-out forwards;
+}
+.chalk-mark path.chalk-draw:nth-child(3) { animation-duration: 0.42s; }
+@keyframes chalk-draw { to { stroke-dashoffset: 0; } }
+
 /* ── Remove Darts label (inside bottom bar) ── */
 .tso-remove-label {
   font-family: var(--font-score);

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dartslive Scene</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@900&display=swap" rel="stylesheet">
 <style>
   /* The OBS 'Darts' scene as one page, for a plain browser or a Home Assistant
      webpage card. Same 1920x1080 layout as the OBS sources, scaled to fit the
@@ -21,6 +22,29 @@
   #hit-flash.long { --hf-dur: 650ms; }
   #hit-flash.dead { background: #000; --hf-peak: 0.35; --hf-dur: 420ms; --hf-n: 1; }
   @keyframes hit-flash { 0% { opacity: 0; } 14% { opacity: var(--hf-peak, 0.6); } 100% { opacity: 0; } }
+  /* Win celebration relayed from overlay.html: same look as .win-celebrate in style.css */
+  #win-celebrate {
+    display: none; position: fixed; inset: 0; z-index: 20;
+    align-items: center; justify-content: center; padding: 4vmin;
+    background: linear-gradient(120deg, #ff2d55, #ff8c00, #ffd60a, #32d74b, #0a84ff, #5e5ce6, #bf5af2, #ff2d55);
+    background-size: 400% 400%;
+    animation: wc-rainbow 3s linear infinite, wc-pulse 1s ease-in-out infinite;
+  }
+  #win-celebrate.show { display: flex; }
+  @keyframes wc-rainbow { 0% { background-position: 0% 50%; } 100% { background-position: 400% 50%; } }
+  @keyframes wc-pulse { 0%, 100% { filter: brightness(0.75) saturate(1.2); } 50% { filter: brightness(1.15) saturate(1.4); } }
+  #win-celebrate .wc-text {
+    display: flex; flex-direction: column; align-items: center; gap: 1vmin;
+    font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+    font-weight: 900; text-transform: uppercase; text-align: center; line-height: 0.9;
+    -webkit-text-stroke: max(3px, 0.6vmin) #0a0a14; paint-order: stroke fill;
+    text-shadow: 0 0.8vmin 0 #0a0a14, 0 0 4vmin rgba(0,0,0,0.6);
+    animation: wc-text-color 2s steps(1) infinite, wc-text-beat 1s ease-in-out infinite;
+  }
+  #win-celebrate .wc-name { font-size: clamp(4rem, 22vmin, 16rem); letter-spacing: 0.02em; overflow-wrap: anywhere; }
+  #win-celebrate .wc-tag  { font-size: clamp(2rem, 10vmin, 7rem); letter-spacing: 0.04em; }
+  @keyframes wc-text-color { 0% { color: #ffffff; } 25% { color: #fff200; } 50% { color: #7dffea; } 75% { color: #ffd1f0; } }
+  @keyframes wc-text-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
 </style>
 </head>
 <body>
@@ -44,9 +68,25 @@ const flash = document.createElement('div');
 flash.id = 'hit-flash';
 flash.setAttribute('aria-hidden', 'true');
 document.body.appendChild(flash);
+const celebrate = document.createElement('div');
+celebrate.id = 'win-celebrate';
+celebrate.innerHTML = '<div class="wc-text"><span class="wc-name"></span><span class="wc-tag">is the best around</span></div>';
+document.body.appendChild(celebrate);
+let celebrateTimer = null;
+function showWin(name) {
+  clearTimeout(celebrateTimer);
+  celebrate.classList.remove('show');
+  if (!name) return;
+  celebrate.querySelector('.wc-name').textContent = String(name);
+  celebrate.classList.add('show');
+  celebrateTimer = setTimeout(() => celebrate.classList.remove('show'), 10000);
+}
+
 addEventListener('message', e => {
   const f = e.data;
-  if (e.origin !== location.origin || e.source !== column.contentWindow || !f || f.type !== 'hit-flash') return;
+  if (e.origin !== location.origin || e.source !== column.contentWindow || !f) return;
+  if (f.type === 'win') { showWin(f.name); return; }
+  if (f.type !== 'hit-flash') return;
   flash.classList.remove('show', 'dead', 'long');
   flash.style.setProperty('--pc', String(f.color));
   flash.style.setProperty('--hf-n', Math.min(Math.max(+f.mult || 1, 1), 3));
