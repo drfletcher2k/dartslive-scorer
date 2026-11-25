@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+<div class="hit-flash" id="hit-flash" aria-hidden="true"></div>
 
 <!-- ============================================================
      SETUP SCREEN
@@ -1770,7 +1771,10 @@ function showHitCallout(pi, segment, result, marksBefore) {
     const main = formatDartLabel(segment.label) || '';
     const big = counted && (segment.multiplier === 3 || segment.label === 'DBULL' || closedIt);
     // Mirrored to the OBS column overlay through pushLive()
-    app.lastHit = { id: (app.lastHit ? app.lastHit.id : 0) + 1, main, sub, counted, big, name: s.players[pi].name, idx: pi };
+    const mult = segment.multiplier || 1;
+    const bull = n === 25;
+    app.lastHit = { id: (app.lastHit ? app.lastHit.id : 0) + 1, main, sub, counted, big, mult, bull, name: s.players[pi].name, idx: pi };
+    showHitFlash(pc.color, counted, mult, bull);
     el.querySelector('.hc-main').textContent = main;
     el.querySelector('.hc-sub').textContent = sub;
     el.style.setProperty('--pc', pc.color);
@@ -1782,6 +1786,19 @@ function showHitCallout(pi, segment, result, marksBefore) {
     el.classList.add('show');
     if (closedIt) playCloseChime();
   } catch (err) { /* cosmetic only */ }
+}
+
+// Full-screen pulse: one blink per mark, long blinks for bulls, grey dim for dead darts.
+function showHitFlash(color, counted, mult, bull) {
+  const el = document.getElementById('hit-flash');
+  if (!el) return;
+  el.classList.remove('show', 'dead', 'long');
+  el.style.setProperty('--pc', color);
+  el.style.setProperty('--hf-n', Math.min(Math.max(mult, 1), 3));
+  if (!counted) el.classList.add('dead');
+  else if (bull) el.classList.add('long');
+  void el.offsetWidth;   // restart the animation
+  el.classList.add('show');
 }
 
 function playCloseChime() {

@@ -15,6 +15,12 @@
   #column { left: 0;      top: 0;   width: 480px;  height: 1080px; }
   #board  { left: 480px;  top: 0;   width: 1440px; height: 1080px; }
   #clock  { left: 1510px; top: 925px; width: 400px; height: 150px; }
+  /* Hit flash relayed from overlay.html: pulse count = marks, long = bull */
+  #hit-flash { position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0; background: var(--pc, #fff); }
+  #hit-flash.show { animation: hit-flash var(--hf-dur, 340ms) ease-out var(--hf-n, 1); }
+  #hit-flash.long { --hf-dur: 650ms; }
+  #hit-flash.dead { background: #000; --hf-peak: 0.35; --hf-dur: 420ms; --hf-n: 1; }
+  @keyframes hit-flash { 0% { opacity: 0; } 14% { opacity: var(--hf-peak, 0.6); } 100% { opacity: 0; } }
 </style>
 </head>
 <body>
@@ -32,6 +38,23 @@ function fit() {
 }
 addEventListener('resize', fit);
 fit();
+
+const column = document.getElementById('column');
+const flash = document.createElement('div');
+flash.id = 'hit-flash';
+flash.setAttribute('aria-hidden', 'true');
+document.body.appendChild(flash);
+addEventListener('message', e => {
+  const f = e.data;
+  if (e.origin !== location.origin || e.source !== column.contentWindow || !f || f.type !== 'hit-flash') return;
+  flash.classList.remove('show', 'dead', 'long');
+  flash.style.setProperty('--pc', String(f.color));
+  flash.style.setProperty('--hf-n', Math.min(Math.max(+f.mult || 1, 1), 3));
+  if (!f.counted) flash.classList.add('dead');
+  else if (f.bull) flash.classList.add('long');
+  void flash.offsetWidth;   // restart the animation
+  flash.classList.add('show');
+});
 </script>
 </body>
 </html>

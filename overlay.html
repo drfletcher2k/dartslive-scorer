@@ -411,6 +411,22 @@
     100% { opacity: 0; transform: scale(1.04); }
   }
 
+  /* ---- hit flash: full-frame pulse (same as .hit-flash in style.css).
+     Inside scene.html the parent page draws it over the whole screen. ---- */
+  #hit-flash {
+    position: fixed; inset: 0; z-index: 50;
+    pointer-events: none; opacity: 0;
+    background: var(--pc, #fff);
+  }
+  #hit-flash.show { animation: hit-flash var(--hf-dur, 340ms) ease-out var(--hf-n, 1); }
+  #hit-flash.long { --hf-dur: 650ms; }
+  #hit-flash.dead { background: #000; --hf-peak: 0.35; --hf-dur: 420ms; --hf-n: 1; }
+  @keyframes hit-flash {
+    0%   { opacity: 0; }
+    14%  { opacity: var(--hf-peak, 0.6); }
+    100% { opacity: 0; }
+  }
+
   /* ---- record chance: thrower can finish inside the Top 3 lowest rounds ---- */
   #chance { flex-shrink: 0; margin-top: auto; }
   #chance:not(:empty) + #now { margin-top: 0; }
@@ -498,6 +514,7 @@
 </head>
 <body>
 <div id="root"></div>
+<div id="hit-flash" aria-hidden="true"></div>
 <script>
 'use strict';
 
@@ -819,6 +836,32 @@ function renderHit(data) {
   el.querySelector('.sub').textContent = h.sub;
   el.setAttribute('style', colorVars(h.name, h.idx));
   el.className = (h.counted ? '' : 'dead') + (h.big ? ' big' : '');
+  void el.offsetWidth;   // restart the animation
+  el.classList.add('show');
+  flashHit(h);
+}
+
+// Full-screen pulse: one blink per mark, long blinks for bulls, grey dim for
+// dead darts. In scene.html the parent draws it so it covers the whole stage.
+function flashHit(h) {
+  const f = {
+    type: 'hit-flash',
+    color: playerColor(h.name, h.idx).color,
+    counted: !!h.counted,
+    mult: Math.min(Math.max(h.mult || 1, 1), 3),
+    bull: !!h.bull,
+  };
+  if (window.parent !== window) { window.parent.postMessage(f, location.origin); return; }
+  playHitFlash(document.getElementById('hit-flash'), f);
+}
+
+function playHitFlash(el, f) {
+  if (!el) return;
+  el.classList.remove('show', 'dead', 'long');
+  el.style.setProperty('--pc', f.color);
+  el.style.setProperty('--hf-n', f.mult);
+  if (!f.counted) el.classList.add('dead');
+  else if (f.bull) el.classList.add('long');
   void el.offsetWidth;   // restart the animation
   el.classList.add('show');
 }

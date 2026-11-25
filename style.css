@@ -1222,6 +1222,23 @@ table.cricket-table {
   100% { opacity: 0; transform: scale(1.04); }
 }
 
+/* ---- Hit flash: full-screen wash in the thrower's colour. Pulse count =
+   marks (1 single, 2 double, 3 triple); bulls pulse long. Dead darts dim grey.
+   Pulses stay at or under 3 per second. ---- */
+.hit-flash {
+  position: fixed; inset: 0; z-index: 9000;
+  pointer-events: none; opacity: 0;
+  background: var(--pc, #fff);
+}
+.hit-flash.show { animation: hit-flash var(--hf-dur, 340ms) ease-out var(--hf-n, 1); }
+.hit-flash.long { --hf-dur: 650ms; }
+.hit-flash.dead { background: #000; --hf-peak: 0.35; --hf-dur: 420ms; --hf-n: 1; }
+@keyframes hit-flash {
+  0%   { opacity: 0; }
+  14%  { opacity: var(--hf-peak, 0.6); }
+  100% { opacity: 0; }
+}
+
 /* ---- Cricket Side Panel ---- */
 .cricket-side {
   flex: 0 0 40%;

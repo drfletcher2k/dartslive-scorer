@@ -10,6 +10,7 @@
 - Static change is live without service restart; no server/scoring engine/history changes.
 - Baseball supports nine innings, equal turns, extra innings, BLE/manual input, undo, save/resume and spectator view.
 - Cricket dart chips show the mark after each hit and Cutthroat point recipients on the scorer, turn summary, and OBS column overlay.
+- Cricket hits pulse the full screen in the thrower's colour on the scorer and the bar scene: 1/2/3 blinks = single/double/triple, long blinks = bull, dark dim = dead dart.
 - Existing overlay marks-table changes remain in the working tree.
 - Scene: http://192.168.1.199:3181/scene.html; HA darts-view requires HTTP HA access.
 - OBS autolaunch remains disabled; user uses HA spectator view.
@@ -21,7 +22,7 @@
 
 ## Next
 - Play a real Baseball game to confirm physical BLE board behavior end to end.
-- Confirm darts-view on TV and existing Cricket record-chance banner during a real game.
+- Confirm darts-view on TV, Cricket record-chance banner and hit-flash readability from the board during a real game.
 
 ## Blockers
 - (none)
