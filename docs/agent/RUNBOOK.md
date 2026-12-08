@@ -9,7 +9,9 @@ docker compose up
 ```
 
 ## Cutthroat Announcer Clips
-Set `ELEVENLABS_API_KEY` in `.env` (optional `ELEVENLABS_VOICE_ID`), then run; add `--force` to replace existing clips, e.g. after changing voice:
+The committed `audio/` clips were made on 2026-12-08 through the ElevenLabs connector, not the script: voice `9rR45HW0vcBmpCbkc4m9` (Nathaniel - Live Football Commentator), model `eleven_v4`, text like `[shouting] [wildly excited] TRIPLE TWENTYYY!!!`, take 1. The script's `--force` would replace them with a calmer `eleven_multilingual_v2` style.
+
+To generate with the script instead, set `ELEVENLABS_API_KEY` in `.env` (optional `ELEVENLABS_VOICE_ID`), then run; add `--force` to replace existing clips, e.g. after changing voice:
 ```powershell
 node scripts/generate-dart-audio.js
 ```

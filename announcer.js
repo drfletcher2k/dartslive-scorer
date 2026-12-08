@@ -35,6 +35,23 @@
     return ctx;
   }
 
+  // Where the sound starts and the gain that brings its peak to a common level,
+  // so quiet callouts match the fart and no clip opens with dead air.
+  function cue(buffer) {
+    const data = buffer.getChannelData(0);
+    let first = -1;
+    let peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      const level = Math.abs(data[i]);
+      if (first < 0 && level > 0.02) first = i;
+      if (level > peak) peak = level;
+    }
+    return {
+      offset: Math.max(0, first) / buffer.sampleRate,
+      gain: peak ? 0.9 / peak : 1,
+    };
+  }
+
   // Missing clips are retried on the next game start, so newly generated files
   // are picked up without a page reload.
   function preload() {
@@ -44,7 +61,7 @@
       fetch('audio/' + name + '.mp3')
         .then(res => (res.ok ? res.arrayBuffer() : null))
         .then(data => data && context().decodeAudioData(data))
-        .then(buffer => { if (buffer) buffers.set(name, buffer); })
+        .then(buffer => { if (buffer) buffers.set(name, { buffer, ...cue(buffer) }); })
         .catch(() => {})
         .finally(() => loading.delete(name));
     }
@@ -77,13 +94,16 @@
     try {
       stop();
       if (muted || !name) return;
-      let buffer = buffers.get(name);
-      if (!buffer && name === 'fart') buffer = synthFart || (synthFart = makeFart());
-      if (!buffer) { if (fallback) fallback(); return; }
+      let clip = buffers.get(name);
+      if (!clip && name === 'fart') clip = synthFart || (synthFart = { buffer: makeFart(), offset: 0, gain: 1 });
+      if (!clip) { if (fallback) fallback(); return; }
       const source = context().createBufferSource();
-      source.buffer = buffer;
-      source.connect(context().destination);
-      source.start();
+      const volume = context().createGain();
+      source.buffer = clip.buffer;
+      volume.gain.value = clip.gain;
+      source.connect(volume);
+      volume.connect(context().destination);
+      source.start(0, clip.offset);
       current = source;
     } catch (_) { /* audio must never interrupt scoring */ }
   }
