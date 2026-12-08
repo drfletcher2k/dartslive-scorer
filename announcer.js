@@ -4,6 +4,7 @@
 
 (function (root) {
   const MUTE_KEY = 'dartslive-sound-muted';
+  const FART_SECONDS = 0.8;   // fart.mp3 runs 2 s; cut it here with a quick fade
 
   // Which clip a Cutthroat dart earns. marksBefore is the thrower's marks on the
   // number before throwDart(). A dart counts if it adds a mark the thrower still
@@ -104,6 +105,12 @@
       source.connect(volume);
       volume.connect(context().destination);
       source.start(0, clip.offset);
+      if (name === 'fart') {
+        const end = context().currentTime + FART_SECONDS;
+        volume.gain.setValueAtTime(clip.gain, end - 0.15);
+        volume.gain.linearRampToValueAtTime(0, end);
+        source.stop(end);
+      }
       current = source;
     } catch (_) { /* audio must never interrupt scoring */ }
   }
