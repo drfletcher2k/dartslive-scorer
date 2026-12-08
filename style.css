@@ -2622,3 +2622,5 @@ table.cricket-table {
   border-radius: 50%;
   opacity: 0.9;
 }
+
+.ble-bar .sound-toggle { margin-left: auto; }

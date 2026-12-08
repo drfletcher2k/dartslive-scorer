@@ -470,6 +470,7 @@
 <script src="scorer.js"></script>
 <script src="baseball.js"></script>
 <script src="baseball-ui.js"></script>
+<script src="announcer.js"></script>
 <script>
 'use strict';
 
@@ -636,6 +637,7 @@ function _getAudioCtx() {
 }
 
 function playDartSound(label) {
+  if (Announcer.isMuted()) return;
   try {
     const ctx = _getAudioCtx();
     const now = ctx.currentTime;
@@ -1001,6 +1003,7 @@ function showScreen(name) {
   const el = document.getElementById('screen-' + name);
   if (el) el.classList.add('active');
   notifyLed(name === 'setup' ? 'game_off' : 'game_on');
+  if (name === 'cricket' && app.game instanceof GameCutthroatCricket) Announcer.preload();
   if (name === 'setup') postLive({ active: false });
   if (name === 'setup') pushOverlayClear();
 }
@@ -1824,7 +1827,15 @@ function showHitCallout(pi, segment, result, marksBefore) {
     if (big) el.classList.add('big');
     void el.offsetWidth;   // restart the animation
     el.classList.add('show');
-    if (closedIt) playCloseChime();
+    // Cutthroat has the announcer instead of the tones
+    if (app.game instanceof GameCutthroatCricket) {
+      Announcer.play(Announcer.clipForDart(segment, result, marksBefore), () => {
+        playDartSound(segment.label);
+        if (closedIt) playCloseChime();
+      });
+    } else if (closedIt) {
+      playCloseChime();
+    }
   } catch (err) { /* cosmetic only */ }
 }
 
@@ -1842,6 +1853,7 @@ function showHitFlash(color, counted, mult, bull) {
 }
 
 function playCloseChime() {
+  if (Announcer.isMuted()) return;
   try {
     const ctx = _getAudioCtx();
     const now = ctx.currentTime;
@@ -2009,7 +2021,7 @@ function updateCricketSide() {
 
     const isNowFilled = !!dart;
     if (isNowFilled && !wasFilled) {
-      playDartSound(dart.segment.label);
+      if (!(app.game instanceof GameCutthroatCricket)) playDartSound(dart.segment.label);
       chip.classList.add('dart-landed');
       setTimeout(() => chip.classList.remove('dart-landed'), 480);
     }
@@ -2773,6 +2785,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initCricketScreen();
   initManualModal();
   initWinOverlay();
+  Announcer.init();
   migrateLocalHistoryToServer().then(renderLeaderboard);
 
   // Tap to dismiss the remove-darts lockout overlay early

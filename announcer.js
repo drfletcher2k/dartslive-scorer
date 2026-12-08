@@ -1,0 +1,122 @@
+'use strict';
+// Cutthroat Cricket announcer: preloaded clips, one at a time, plus the app-wide
+// sound toggle. Clips come from scripts/generate-dart-audio.js.
+
+(function (root) {
+  const MUTE_KEY = 'dartslive-sound-muted';
+
+  // Which clip a Cutthroat dart earns. marksBefore is the thrower's marks on the
+  // number before throwDart(). A dart counts if it adds a mark the thrower still
+  // needed or dealt points to an open opponent; everything else is a fart.
+  function clipForDart(segment, result, marksBefore) {
+    if (!result || !result.valid) return null;
+    const n = result.number;
+    const counted = n != null && (result.pointsScored > 0 || (marksBefore != null && marksBefore < 3));
+    if (!counted) return 'fart';
+    const prefix = { 1: 'single', 2: 'double', 3: 'triple' }[segment.multiplier];
+    return prefix + '-' + (n === 25 ? 'bull' : n);
+  }
+
+  const CLIP_NAMES = ['fart', 'single-bull', 'double-bull'];
+  for (const prefix of ['single', 'double', 'triple']) {
+    for (let n = 15; n <= 20; n++) CLIP_NAMES.push(prefix + '-' + n);
+  }
+
+  const buffers = new Map();
+  const loading = new Set();
+  let ctx = null;
+  let current = null;
+  let synthFart = null;
+  let muted = false;
+
+  function context() {
+    if (!ctx) ctx = new (root.AudioContext || root.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  }
+
+  // Missing clips are retried on the next game start, so newly generated files
+  // are picked up without a page reload.
+  function preload() {
+    for (const name of CLIP_NAMES) {
+      if (buffers.has(name) || loading.has(name)) continue;
+      loading.add(name);
+      fetch('audio/' + name + '.mp3')
+        .then(res => (res.ok ? res.arrayBuffer() : null))
+        .then(data => data && context().decodeAudioData(data))
+        .then(buffer => { if (buffer) buffers.set(name, buffer); })
+        .catch(() => {})
+        .finally(() => loading.delete(name));
+    }
+  }
+
+  // Stand-in used until fart.mp3 exists.
+  function makeFart() {
+    const ac = context();
+    const length = Math.floor(ac.sampleRate * 0.45);
+    const buffer = ac.createBuffer(1, length, ac.sampleRate);
+    const data = buffer.getChannelData(0);
+    let phase = 0;
+    for (let i = 0; i < length; i++) {
+      const t = i / length;
+      phase += (95 - 45 * t + (Math.random() - 0.5) * 60) / ac.sampleRate;
+      const buzz = (phase % 1) < 0.35 ? 1 : -0.4;
+      data[i] = 0.35 * buzz * Math.min(1, t * 25) * (1 - t);
+    }
+    return buffer;
+  }
+
+  function stop() {
+    if (!current) return;
+    try { current.stop(); } catch (_) { /* already ended */ }
+    current = null;
+  }
+
+  // Cuts off whatever is playing. fallback runs when the clip is not loaded.
+  function play(name, fallback) {
+    try {
+      stop();
+      if (muted || !name) return;
+      let buffer = buffers.get(name);
+      if (!buffer && name === 'fart') buffer = synthFart || (synthFart = makeFart());
+      if (!buffer) { if (fallback) fallback(); return; }
+      const source = context().createBufferSource();
+      source.buffer = buffer;
+      source.connect(context().destination);
+      source.start();
+      current = source;
+    } catch (_) { /* audio must never interrupt scoring */ }
+  }
+
+  function renderToggles() {
+    document.querySelectorAll('.sound-toggle').forEach(btn => {
+      btn.textContent = muted ? '🔇 Muted' : '🔊 Sound';
+      btn.setAttribute('aria-pressed', String(muted));
+    });
+  }
+
+  function init() {
+    try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (_) { /* private mode */ }
+    document.querySelectorAll('.ble-bar').forEach(bar => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sound-toggle';
+      btn.addEventListener('click', () => {
+        muted = !muted;
+        if (muted) stop();
+        try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (_) { /* ignore */ }
+        renderToggles();
+      });
+      bar.appendChild(btn);
+    });
+    renderToggles();
+    // BLE darts are not user gestures; any tap unlocks audio for them.
+    document.addEventListener('pointerdown', () => {
+      try { context(); } catch (_) { /* audio not available */ }
+    });
+  }
+
+  const api = { clipForDart, CLIP_NAMES, preload, play, stop, init, isMuted: () => muted };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Announcer = api;
+})(typeof window !== 'undefined' ? window : globalThis);
