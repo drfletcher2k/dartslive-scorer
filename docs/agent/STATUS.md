@@ -8,7 +8,6 @@
 - Win: 10 s rainbow screen with "<name> IS THE BEST AROUND" on scorer (tap skips) and bar scene, then the usual win screens.
 - Between-turn Cricket chips use dart | chalk mark | points columns; new mark strokes draw on like chalk.
 - Cricket hits pulse the full screen in the thrower's colour on the scorer and the bar scene: 1/2/3 blinks = single/double/triple, long blinks = bull, dark dim = dead dart.
-- Existing overlay marks-table changes remain in the working tree.
 - Cutthroat announcer: 21 clips in audio/ (see RUNBOOK) are served live; announcer.js matches levels at playback. All screens have a persisted Sound/Mute button.
 - Announcer keeps the output awake (25 Hz tone) and starts clips 0.2 s late after 1.5 s idle; fixed first-dart cut-off on the boardside 3.5mm speaker.
 - Scene: http://192.168.1.199:3181/scene.html; HA darts-view requires HTTP HA access; OBS autolaunch stays disabled.
