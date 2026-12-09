@@ -4,6 +4,8 @@
 
 (function (root) {
   const MUTE_KEY = 'dartslive-sound-muted';
+  const WAKE_LEAD = 0.2;      // head start after idle so a sleeping output cannot eat the clip
+  const IDLE_SECONDS = 1.5;
   const FART_SECONDS = 0.8;   // fart.mp3 runs 2 s; cut it here with a quick fade
 
   // Which clip a Cutthroat dart earns. marksBefore is the thrower's marks on the
@@ -29,11 +31,30 @@
   let current = null;
   let synthFart = null;
   let muted = false;
+  let lastPlayed = -Infinity;   // context time of the last clip start
 
   function context() {
-    if (!ctx) ctx = new (root.AudioContext || root.webkitAudioContext)();
+    if (!ctx) {
+      ctx = new (root.AudioContext || root.webkitAudioContext)();
+      keepWarm(ctx);
+    }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
+  }
+
+  // The output device powers down when idle and eats the start of the first clip
+  // ("triple twenty" played as "twenty"). Digital silence does not keep Bluetooth
+  // or HDMI outputs awake, so play a 25 Hz tone that speakers cannot reproduce.
+  function keepWarm(ac) {
+    try {
+      const osc = ac.createOscillator();
+      const level = ac.createGain();
+      osc.frequency.value = 25;
+      level.gain.value = 0.06;
+      osc.connect(level);
+      level.connect(ac.destination);
+      osc.start();
+    } catch (_) { /* audio must never interrupt scoring */ }
   }
 
   // Where the sound starts and the gain that brings its peak to a common level,
@@ -104,9 +125,12 @@
       volume.gain.value = clip.gain;
       source.connect(volume);
       volume.connect(context().destination);
-      source.start(0, clip.offset);
+      const now = context().currentTime;
+      const startAt = now + (now - lastPlayed > IDLE_SECONDS ? WAKE_LEAD : 0);
+      lastPlayed = startAt;
+      source.start(startAt, clip.offset);
       if (name === 'fart') {
-        const end = context().currentTime + FART_SECONDS;
+        const end = startAt + FART_SECONDS;
         volume.gain.setValueAtTime(clip.gain, end - 0.15);
         volume.gain.linearRampToValueAtTime(0, end);
         source.stop(end);
