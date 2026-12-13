@@ -88,129 +88,6 @@ export const PeopleScene: React.FC = () => {
   );
 };
 
-// ---------------------------------------------------------------- 3. Cumulative wins
-const WIN_ANIM: [number, number] = [15, 255];
-// Time warp: slow down around lead changes after the opening games.
-const keyLead = data.leadChanges.filter((l) => l.i > 20).map((l) => l.i);
-const weights = G.slice(1).map((_, i) => (keyLead.some((k) => Math.abs(k - (i + 1)) <= 3) ? 25 : 1));
-const cumW = weights.reduce<number[]>((acc, w) => (acc.push(acc[acc.length - 1] + w), acc), [0]);
-const winPos = (f: number) => {
-  const t = interpolate(f, WIN_ANIM, [0, cumW[cumW.length - 1]], { ...clamp, easing: Easing2 });
-  let i = 0;
-  while (i < cumW.length - 2 && cumW[i + 1] < t) i++;
-  return i + (t - cumW[i]) / (cumW[i + 1] - cumW[i] || 1);
-};
-function Easing2(x: number) { return x * x * (3 - 2 * x); }
-const cumAt = (name: string, i: number) => data.cum[i][name] ?? 0;
-const niceStep = (max: number) => (max <= 6 ? 1 : max <= 15 ? 2 : max <= 35 ? 5 : 10);
-
-export const WinsScene: React.FC = () => {
-  const f = useCurrentFrame();
-  const pos = Math.min(N - 1, winPos(f));
-  const g = Math.floor(pos);
-  const game = G[g];
-  const L = 150, R = 1250, T = 230, B = 860;
-  const x = (i: number) => L + (i / (N - 1)) * (R - L);
-  const leadNow = Math.max(...Object.values(data.cum[g]));
-  const leadNext = Math.max(...Object.values(data.cum[Math.min(N - 1, g + 1)]));
-  const yMax = Math.max(5, (leadNow + (leadNext - leadNow) * (pos - g)) * 1.12);
-  const y = (v: number) => B - (v / yMax) * (B - T);
-  const step = niceStep(yMax);
-  const ticks = monthTicks(G.map((_, i) => i), (i) => G[i].ts, x);
-  const flash = 1 - (pos - g);
-  const leadFrames = useMemo(() => data.leadChanges.filter((l) => l.i > 20).map((l) => {
-    let fr = 0;
-    while (fr < 450 && winPos(fr) < l.i) fr++;
-    return { ...l, fr };
-  }), []);
-  const hold = fadeIn(f, WIN_ANIM[1] + 4, 14);
-
-  const path = (name: string, first: number) => {
-    let d = `M ${x(first)} ${y(cumAt(name, first))}`;
-    for (let i = first + 1; i <= g; i++) {
-      d += ` H ${x(i)}`;
-      if (cumAt(name, i) !== cumAt(name, i - 1)) d += ` V ${y(cumAt(name, i))}`;
-    }
-    return d + ` H ${x(Math.max(first, pos))}`;
-  };
-
-  // End labels for top 3, pushed apart vertically.
-  const labels = top3.filter((p) => p.first <= g).map((p) => ({ name: p.name, v: cumAt(p.name, g), y: y(cumAt(p.name, g)) })).sort((a, b) => a.y - b.y);
-  for (let k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 36) labels[k].y = labels[k - 1].y + 36;
-
-  return (
-    <AbsoluteFill style={{ opacity: sceneOpacity(f, len('wins')), fontFamily: FONT }}>
-      <Header f={f} kicker="Recorded wins · cumulative" title="Watch the wins build" />
-      <DateBadge date={game.date} sub={`Game ${g + 1} of ${N}`} />
-      <svg width={1920} height={1080} style={{ position: 'absolute' }}>
-        {Array.from({ length: Math.floor(yMax / step) + 1 }, (_, k) => k * step).map((v) => (
-          <g key={v}>
-            <line x1={L} x2={R} y1={y(v)} y2={y(v)} stroke={C.grid} strokeWidth={v === 0 ? 2 : 1} />
-            <text x={L - 16} y={y(v) + 8} fill={C.muted} fontSize={22} textAnchor="end" style={num}>{v}</text>
-          </g>
-        ))}
-        {ticks.map((t) => (
-          <g key={t.label}>
-            <line x1={x(t.at)} x2={x(t.at)} y1={B} y2={B + 10} stroke={C.muted} />
-            <text x={x(t.at) + 4} y={B + 36} fill={C.muted} fontSize={22}>{t.label}</text>
-          </g>
-        ))}
-        <text x={L} y={B + 70} fill={C.dim} fontSize={20}>Games in recorded order (spacing is per game, not calendar time)</text>
-        {[...data.players].reverse().filter((p) => p.first <= g).map((p) => {
-          const big = top3.some((t) => t.name === p.name);
-          return <path key={p.name} d={path(p.name, p.first)} fill="none" stroke={color(p.name)} strokeWidth={big ? 5 : 2.5} strokeOpacity={big ? 1 : 0.7} strokeLinejoin="round" />;
-        })}
-        {data.players.filter((p) => p.first <= g).map((p) => {
-          const big = top3.some((t) => t.name === p.name);
-          const won = game.winner === p.name;
-          return (
-            <g key={p.name}>
-              {p.wins === 0 ? <circle cx={x(p.first)} cy={y(0)} r={5} fill="none" stroke={color(p.name)} strokeWidth={2} /> : null}
-              <circle cx={x(pos)} cy={y(cumAt(p.name, g))} r={big ? 8 : 5} fill={color(p.name)} />
-              {won ? <circle cx={x(pos)} cy={y(cumAt(p.name, g))} r={10 + 14 * (1 - flash)} fill="none" stroke={color(p.name)} strokeWidth={3} opacity={flash} /> : null}
-            </g>
-          );
-        })}
-        {labels.map((l) => (
-          <text key={l.name} x={x(pos) + 18} y={l.y + 10} fill={color(l.name)} fontSize={30} fontWeight={800} style={num}>{l.name} {l.v}</text>
-        ))}
-      </svg>
-      {leadFrames.map((l) => {
-        const last = leadFrames[leadFrames.length - 1].fr;
-        const o = Math.min(fadeIn(f, l.fr, 8), interpolate(f, [last + 60, last + 70], [1, 0], clamp));
-        return o > 0 ? (
-          <div key={l.i} style={{ position: 'absolute', left: x(l.i) + 140, top: 600 + leadFrames.indexOf(l) * 58, width: 460, textAlign: 'left', opacity: o, fontFamily: FONT }}>
-            <span style={{ background: 'rgba(10,14,19,0.92)', border: `2px solid ${color(l.leader)}`, borderRadius: 10, padding: '8px 18px', color: C.text, fontSize: 28, fontWeight: 700 }}>
-              {G[l.i].short} · {l.leader} {l === leadFrames[0] ? 'takes' : 'retakes'} the lead
-            </span>
-          </div>
-        ) : null;
-      })}
-      {hold > 0 ? (
-        <div style={{ position: 'absolute', left: L + 20, top: 262, opacity: hold, color: C.muted, fontSize: 24, fontWeight: 600, lineHeight: 1.45, background: 'rgba(10,14,19,0.85)', padding: '12px 18px', borderRadius: 10, border: `1px solid ${C.panelBorder}` }}>
-          <div style={{ color: C.text, fontSize: 28, fontWeight: 700 }}>Wins are totals, not a skill rating</div>
-          <div>Games played: {top3.map((p) => `${p.name} ${p.apps}`).join(' · ')}</div>
-        </div>
-      ) : null}
-      <div style={{ position: 'absolute', left: 1490, top: 222, width: 310 }}>
-        <div style={{ color: C.muted, fontSize: 20, fontWeight: 700, letterSpacing: 3, marginBottom: 6 }}>WINS · ALL PLAYERS</div>
-        {data.players.map((p) => {
-          const on = p.first <= g;
-          const inGame = on && game.players.includes(p.name);
-          const won = game.winner === p.name;
-          return (
-            <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 34, padding: '0 10px', borderRadius: 6, opacity: on ? 1 : 0.28, background: inGame ? `rgba(255,255,255,${won ? 0.14 : 0.06})` : 'transparent', borderLeft: `4px solid ${won ? color(p.name) : 'transparent'}` }}>
-              <span style={{ width: 12, height: 12, borderRadius: '50%', background: color(p.name) }} />
-              <span style={{ color: C.text, fontSize: 23, fontWeight: 600, flex: 1 }}>{p.name}</span>
-              <span style={{ color: C.text, fontSize: 23, fontWeight: 700, ...num }}>{on ? cumAt(p.name, g) : '–'}</span>
-            </div>
-          );
-        })}
-      </div>
-    </AbsoluteFill>
-  );
-};
-
 // ---------------------------------------------------------------- 4. Nine-round record
 export const RoundsScene: React.FC = () => {
   const f = useCurrentFrame();
@@ -368,12 +245,14 @@ export const MprScene: React.FC = () => {
   );
 };
 
-// ---------------------------------------------------------------- 6. Milestones + snapshot
+// ---------------------------------------------------------------- 6. Milestones + ranking snapshot
+const RT = data.rating;
+const rank60 = (n: string) => RT.ranking60.find((r) => r.name === n);
 export const MilestonesScene: React.FC = () => {
   const f = useCurrentFrame();
   const st = data.streak;
-  const maxApps = Math.max(...data.players.map((p) => p.apps));
   const grow = interpolate(f, [70, 130], [0, 1], { ...clamp, easing: ease });
+  const scaleMax = Math.max(2, Math.ceil(Math.max(...RT.ranking60.map((r) => r.rating)) * 2) / 2);
   const card = (start: number, big: string, label: string, sub: string) => (
     <div style={{ opacity: fadeIn(f, start), transform: `translateY(${rise(f, start)}px)`, background: C.panel, border: `1px solid ${C.panelBorder}`, borderRadius: 18, padding: '26px 34px', marginBottom: 28, display: 'flex', alignItems: 'center', gap: 30 }}>
       <div style={{ color: C.gold, fontSize: 120, fontWeight: 800, lineHeight: 1, ...num }}>{big}</div>
@@ -384,34 +263,38 @@ export const MilestonesScene: React.FC = () => {
     </div>
   );
   const runNames = [...new Set(st.runs.map((r) => r.name))];
+  const unranked = data.players.filter((p) => !rank60(p.name)).sort((a, b) => b.apps - a.apps || a.name.localeCompare(b.name));
   return (
     <AbsoluteFill style={{ opacity: sceneOpacity(f, len('milestones'), 8, 8), fontFamily: FONT }}>
       <Header f={f} kicker="Milestones" title="Final snapshot" />
       <DateBadge date={data.totals.lastDate} sub="Latest recorded result" />
-      <div style={{ position: 'absolute', left: 120, top: 240, width: 820 }}>
+      <div style={{ position: 'absolute', left: 120, top: 240, width: 800 }}>
         {card(8, String(st.len), 'STRAIGHT LEAGUE-GAME WINS', `${runNames.join(' & ')}${st.runs.length > 1 ? `, twice: runs ending ${st.runs.map((r) => r.endDate.replace(/, \d{4}$/, '')).join(' and ')}` : `, ending ${st.runs[0].endDate}`}`)}
         {card(48, String(data.totals.games), 'RECORDED GAMES', `${data.totals.firstDate.replace(/, \d{4}$/, '')} – ${data.totals.lastDate} · ${data.totals.displayPlayers} players`)}
       </div>
-      <div style={{ position: 'absolute', left: 1010, top: 228, width: 790, opacity: fadeIn(f, 62) }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: 8 }}>
-          <div style={{ color: C.muted, fontSize: 22, fontWeight: 700, letterSpacing: 3, flex: 1 }}>WINS VS GAMES PLAYED</div>
-          <div style={{ color: C.muted, fontSize: 20, fontWeight: 600 }}>
-            <span style={{ display: 'inline-block', width: 18, height: 12, background: C.text, borderRadius: 2, marginRight: 6 }} />wins
-            <span style={{ display: 'inline-block', width: 18, height: 12, border: `1.5px solid ${C.muted}`, borderRadius: 2, margin: '0 6px 0 16px' }} />games
-          </div>
-        </div>
-        {data.players.map((p) => (
-          <div key={p.name} style={{ display: 'flex', alignItems: 'center', height: 33 }}>
-            <span style={{ width: 150, color: C.text, fontSize: 22, fontWeight: 600 }}>{p.name}</span>
-            <div style={{ position: 'relative', flex: 1, height: 18 }}>
-              <div style={{ position: 'absolute', left: 0, top: 0, height: 18, width: `${(p.apps / maxApps) * 100 * grow}%`, border: `1.5px solid ${color(p.name)}66`, borderRadius: 3, boxSizing: 'border-box' }} />
-              <div style={{ position: 'absolute', left: 0, top: 0, height: 18, width: `${(p.wins / maxApps) * 100 * grow}%`, background: color(p.name), borderRadius: 3 }} />
+      <div style={{ position: 'absolute', left: 990, top: 228, width: 810, opacity: fadeIn(f, 62) }}>
+        <div style={{ color: C.muted, fontSize: 22, fontWeight: 700, letterSpacing: 3, marginBottom: 10 }}>WEIGHTED RANKING · LAST {RT.windowDays} DAYS</div>
+        {RT.ranking60.map((r) => (
+          <div key={r.name} style={{ display: 'flex', alignItems: 'center', height: 50 }}>
+            <span style={{ width: 44, color: C.muted, fontSize: 26, fontWeight: 800, ...num }}>{r.rank}</span>
+            <span style={{ width: 140, color: C.text, fontSize: 28, fontWeight: 700 }}>{r.name}</span>
+            <div style={{ position: 'relative', flex: 1, height: 22 }}>
+              <div style={{ position: 'absolute', left: 0, top: 0, height: 22, width: `${(r.rating / scaleMax) * 100 * grow}%`, background: color(r.name), borderRadius: 4 }} />
+              <div style={{ position: 'absolute', left: `${(1 / scaleMax) * 100}%`, top: -6, width: 3, height: 34, background: C.gold }} />
             </div>
-            <span style={{ width: 150, textAlign: 'right', color: C.muted, fontSize: 21, fontWeight: 600, ...num }}>
-              <b style={{ color: C.text }}>{p.wins}</b> W / {p.apps} G
-            </span>
+            <span style={{ width: 100, textAlign: 'right', color: C.text, fontSize: 28, fontWeight: 800, ...num }}>{r.rating.toFixed(2)}×</span>
+            <span style={{ width: 150, textAlign: 'right', color: C.muted, fontSize: 20, fontWeight: 600, ...num }}>{r.wins} W ÷ {r.expected.toFixed(1)} exp</span>
           </div>
         ))}
+        <div style={{ color: C.gold, fontSize: 19, fontWeight: 700, marginLeft: 184 + 0, marginTop: 2 }}>gold mark = 1.0× fair share</div>
+        <div style={{ marginTop: 18, color: C.muted, fontSize: 21, fontWeight: 600, lineHeight: 1.45 }}>
+          <span style={{ color: C.text, fontWeight: 700 }}>Full season since {data.games[0].short}: </span>
+          {RT.season.slice(0, 3).map((r) => `${r.rank}. ${r.name} ${r.rating.toFixed(2)}×`).join(' · ')}
+        </div>
+        <div style={{ marginTop: 10, color: C.muted, fontSize: 21, fontWeight: 600, lineHeight: 1.45 }}>
+          <span style={{ color: C.text, fontWeight: 700 }}>Not ranked (under {RT.minGames} games in {RT.windowDays} days): </span>
+          {unranked.map((p) => p.name).join(', ')}
+        </div>
       </div>
     </AbsoluteFill>
   );
@@ -428,15 +311,21 @@ export const GridScene: React.FC<{ fadeFrames: number }> = ({ fadeFrames }) => {
         <div style={{ color: C.muted, fontSize: 30, fontWeight: 600, marginTop: 4 }}>All {list.length} recorded players · {data.totals.firstDate.replace(/, \d{4}$/, '')} – {data.totals.lastDate}</div>
       </div>
       <div style={{ position: 'absolute', left: 120, top: 250, width: 1680, display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gridAutoRows: 168, gap: 22 }}>
-        {list.map((p) => (
-          <div key={p.name} style={{ background: C.panel, border: `1px solid ${C.panelBorder}`, borderTop: `6px solid ${color(p.name)}`, borderRadius: 14, padding: '18px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <div style={{ color: C.text, fontSize: 36, fontWeight: 800, whiteSpace: 'nowrap' }}>{p.name}</div>
-            <div style={{ color: C.text, fontSize: 27, fontWeight: 600, marginTop: 8, ...num }}>{p.wins} {p.wins === 1 ? 'win' : 'wins'}</div>
-            <div style={{ color: C.muted, fontSize: 24, fontWeight: 600, ...num }}>{p.apps} {p.apps === 1 ? 'game' : 'games'}</div>
-          </div>
-        ))}
+        {list.map((p) => {
+          const r = rank60(p.name);
+          return (
+            <div key={p.name} style={{ background: C.panel, border: `1px solid ${C.panelBorder}`, borderTop: `6px solid ${color(p.name)}`, borderRadius: 14, padding: '16px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+              <div style={{ color: C.text, fontSize: 36, fontWeight: 800, whiteSpace: 'nowrap' }}>{p.name}</div>
+              <div style={{ color: r ? C.gold : C.muted, fontSize: 26, fontWeight: 700, marginTop: 6, ...num }}>{r ? `#${r.rank} · ${r.rating.toFixed(2)}×` : 'Not ranked yet'}</div>
+              <div style={{ color: C.muted, fontSize: 23, fontWeight: 600, ...num }}>{p.wins} {p.wins === 1 ? 'win' : 'wins'} · {p.apps} {p.apps === 1 ? 'game' : 'games'}</div>
+            </div>
+          );
+        })}
       </div>
-      <div style={{ position: 'absolute', top: 852, width: '100%', textAlign: 'center', color: C.gold, fontSize: 46, fontWeight: 800 }}>Who writes the next record?</div>
+      <div style={{ position: 'absolute', top: 852, width: '100%', textAlign: 'center' }}>
+        <div style={{ color: C.gold, fontSize: 46, fontWeight: 800 }}>Who writes the next record?</div>
+        <div style={{ color: C.muted, fontSize: 22, fontWeight: 600, marginTop: 4 }}>Rank = weighted rating, last {RT.windowDays} days, {RT.minGames}+ games</div>
+      </div>
     </AbsoluteFill>
   );
 };

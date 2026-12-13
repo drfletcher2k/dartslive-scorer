@@ -101,6 +101,38 @@ for (const g of games) {
 const maxRun = Math.max(...runs.map((r) => r.len));
 const streaks = runs.filter((r) => r.len === maxRun).map((r) => ({ ...r, endDate: dateLong(games[r.end].ts), startDate: dateLong(games[r.start].ts) }));
 
+// ---------- Weighted ranking, same rules as index.html computeLeaderboard() ----------
+// rating = wins / expected wins, expected = sum of 1/fieldSize; ranked with 10+ games in the
+// window (and, all-time, a game within 90 days); ties broken by wins.
+const DAY = 24 * 60 * 60 * 1000;
+function leaderboard(list, now) {
+  const m = {};
+  for (const g of list) for (const n of g.players) {
+    m[n] ??= { name: n, games: 0, recent: 0, wins: 0, expected: 0 };
+    m[n].games++;
+    if (g.ts >= now - 90 * DAY) m[n].recent++;
+    m[n].expected += 1 / g.players.length;
+    if (n === g.winner) m[n].wins++;
+  }
+  return Object.values(m)
+    .filter((p) => p.games >= 10 && p.recent > 0)
+    .map((p) => ({ name: p.name, games: p.games, wins: p.wins, expected: +p.expected.toFixed(4), rating: p.expected > 0 ? p.wins / p.expected : 0 }))
+    .sort((a, b) => b.rating - a.rating || b.wins - a.wins);
+}
+const window60 = (now) => games.filter((g) => g.ts >= now - 60 * DAY && g.ts <= now);
+// Rolling 60-day rating after every game (null = not ranked at that point).
+const ratings = games.map((g) => Object.fromEntries(leaderboard(window60(g.ts), g.ts).map((p) => [p.name, +p.rating.toFixed(4)])));
+const ratingLeaders = [];
+let rl = null;
+games.forEach((g) => {
+  const top = leaderboard(window60(g.ts), g.ts)[0];
+  if (top && top.name !== rl) { ratingLeaders.push({ i: g.i, date: dateLong(g.ts), short: dateShort(g.ts), leader: top.name, rating: +top.rating.toFixed(2) }); rl = top.name; }
+});
+const lastTs = games[games.length - 1].ts;
+const ranking60 = leaderboard(window60(lastTs), lastTs).map((p, k) => ({ rank: k + 1, ...p, rating: +p.rating.toFixed(2) }));
+const rankingSeason = leaderboard(games, lastTs).map((p, k) => ({ rank: k + 1, ...p, rating: +p.rating.toFixed(2) }));
+const sizes = [...new Set(games.map((g) => g.players.length))].sort((a, b) => a - b);
+
 const playerList = Object.values(players).sort((a, b) => b.wins - a.wins || b.apps - a.apps || a.name.localeCompare(b.name));
 const rawNames = new Set(all.filter((g) => valid(g) && g.ts >= LEAGUE_START).flatMap((g) => g.players));
 
@@ -130,6 +162,16 @@ const data = {
   roundsRecord: { rounds: minRounds, games: roundsRecord },
   mpr: { points: mprPoints, records: mprRecords, top: topMpr, sameGame, gameCount: mprGames.length },
   streak: { len: maxRun, runs: streaks },
+  rating: {
+    windowDays: 60,
+    minGames: 10,
+    fieldSizes: sizes,
+    series: ratings,
+    leaders: ratingLeaders,
+    ranking60,
+    season: rankingSeason,
+    max: Math.max(...ratings.flatMap((r) => Object.values(r))),
+  },
 };
 
 writeFileSync(OUT, JSON.stringify(data));
@@ -141,4 +183,7 @@ console.log(`mpr games=${t.mprGames} missing=${t.mprMissingGames} start=${t.mprS
 console.log('mpr record progression:', mprRecords.map((r) => `${r.holders.join('+')} ${r.v} ${r.short}`).join(' > '));
 console.log('streak', maxRun, streaks.map((s) => `${s.name} ${s.startDate}..${s.endDate}`).join('; '));
 console.log('lead changes:', leadChanges.map((l) => `${l.leader}@${l.date}`).join(', '));
+console.log('60-day ranking:', ranking60.map((p) => `${p.rank}. ${p.name} ${p.rating} (${p.wins}/${p.expected.toFixed(1)}, ${p.games} g)`).join('; '));
+console.log('season ranking:', rankingSeason.map((p) => `${p.rank}. ${p.name} ${p.rating}`).join('; '));
+console.log('rating leaders:', ratingLeaders.length, ratingLeaders.slice(0, 3).map((l) => `${l.leader}@${l.date}`).join(', '), 'field sizes', sizes.join(','));
 console.log('sha256', sha256);

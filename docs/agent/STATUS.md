@@ -2,7 +2,7 @@
 
 ## Current State
 - NSSM serves HTTPS scorer on 3180 and LAN spectator scene on HTTP 3181.
-- Leaderboard opens to the History tab (60-day rating lines). League history video: video/league-history (Remotion, isolated). `npm run render` then `npm run verify` -> output/league-history.mp4 (60 s 1080p30, SAPI narration + captions, narration/*.srt|txt; mp4 is gitignored).
+- Leaderboard opens to the History tab (60-day rating lines). League history video: video/league-history (Remotion, isolated). `npm run render` then `npm run verify` -> output/league-history.mp4 (79 s 1080p30; explains and animates the 60-day weighted rating; SAPI narration + captions; mp4 gitignored).
 - Baseball supports nine innings, equal turns, extra innings, BLE/manual input, undo, save/resume and spectator view.
 - Cricket dart chips show the mark after each hit and Cutthroat point recipients on the scorer, turn summary, and OBS column overlay.
 - Win: 10 s rainbow screen with "<name> IS THE BEST AROUND" on scorer (tap skips) and bar scene, then the usual win screens.

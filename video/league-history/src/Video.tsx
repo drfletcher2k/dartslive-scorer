@@ -1,7 +1,8 @@
 import React from 'react';
 import { AbsoluteFill, Audio, Sequence, staticFile } from 'remotion';
 import { Background, Captions } from './components';
-import { TitleScene, PeopleScene, WinsScene, RoundsScene, MprScene, MilestonesScene, GridScene } from './scenes';
+import { TitleScene, PeopleScene, RoundsScene, MprScene, MilestonesScene, GridScene } from './scenes';
+import { ExplainScene, RatingScene } from './rating';
 import { FPS, S, narration, data } from './theme';
 
 const seq = (k: keyof typeof S) => ({ from: S[k][0], durationInFrames: S[k][1] - S[k][0] });
@@ -19,7 +20,8 @@ export const LeagueHistory: React.FC = () => (
     <Background />
     <Sequence {...seq('title')}><TitleScene /></Sequence>
     <Sequence {...seq('people')}><PeopleScene /></Sequence>
-    <Sequence {...seq('wins')}><WinsScene /></Sequence>
+    <Sequence {...seq('explain')}><ExplainScene /></Sequence>
+    <Sequence {...seq('rating')}><RatingScene /></Sequence>
     <Sequence {...seq('rounds')}><RoundsScene /></Sequence>
     <Sequence {...seq('mpr')}><MprScene /></Sequence>
     <Sequence {...seq('milestones')}><MilestonesScene /></Sequence>

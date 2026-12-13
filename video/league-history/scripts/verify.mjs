@@ -21,8 +21,9 @@ const v = probe.streams.find((s) => s.codec_type === 'video');
 const a = probe.streams.find((s) => s.codec_type === 'audio');
 check(v.width === 1920 && v.height === 1080, `resolution ${v.width}x${v.height}`);
 check(v.r_frame_rate === '30/1', `frame rate ${v.r_frame_rate}`);
-check(+v.nb_frames === 1800, `video frames ${v.nb_frames}`);
-check(Math.abs(+probe.format.duration - 60) < 0.05, `duration ${(+probe.format.duration).toFixed(3)} s`);
+const EXPECT_S = 79;
+check(+v.nb_frames === EXPECT_S * 30, `video frames ${v.nb_frames}`);
+check(Math.abs(+probe.format.duration - EXPECT_S) < 0.05, `duration ${(+probe.format.duration).toFixed(3)} s`);
 check(v.codec_name === 'h264', `codec ${v.codec_name} ${v.pix_fmt}`);
 check(!!a, `audio stream ${a ? `${a.codec_name} ${a.sample_rate} Hz` : 'missing'}`);
 // Full decode: Remotion's ffmpeg build has no null/rawvideo muxer, so decode every frame to
@@ -35,8 +36,8 @@ try {
 const decoded = readdirSync(tmp).filter((f) => f.endsWith('.png')).length;
 const audioSec = (statSync(path.join(tmp, 'a.wav')).size - 44) / (a.sample_rate * a.channels * 2);
 rmSync(tmp, { recursive: true, force: true });
-check(!decodeErr && decoded === 1800, `full decode: ${decoded} frames${decodeErr ? `; ${decodeErr.slice(0, 200)}` : ', no errors'}`);
-check(Math.abs(audioSec - 60) < 0.1, `audio decodes to ${audioSec.toFixed(2)} s`);
+check(!decodeErr && decoded === EXPECT_S * 30, `full decode: ${decoded} frames${decodeErr ? `; ${decodeErr.slice(0, 200)}` : ', no errors'}`);
+check(Math.abs(audioSec - EXPECT_S) < 0.1, `audio decodes to ${audioSec.toFixed(2)} s`);
 
 // 2. Source unchanged.
 const raw = readFileSync(SOURCE);
@@ -68,10 +69,27 @@ check(best === 7 && d.streak.runs.every((r) => r.name === 'Dan'), `longest run $
 check(people.size === 18 && d.players.length === 18 && !people.has('Maddox'), `players ${people.size} (Maddox excluded)`);
 check(games.filter((g) => g.mpr).length === 115, `MPR games ${games.filter((g) => g.mpr).length}; missing ${games.filter((g) => !g.mpr).length}`);
 
+// 3b. Weighted ranking, using the app's own leaderboard functions from index.html (read-only).
+const html = readFileSync(path.resolve(root, '../../index.html'), 'utf8');
+const fnSrc = (name) => html.match(new RegExp(`function ${name}\\([\\s\\S]*?\\r?\\n\\}`))[0];
+const app = new Function(`${fnSrc('filterLeaderboardHistory')}\n${fnSrc('computeLeaderboard')}\nreturn { filterLeaderboardHistory, computeLeaderboard };`)();
+const appGames = games.map((g) => ({ ...g, players: g.players.map(name), winner: name(g.winner) }));
+const nowTs = appGames.at(-1).ts;
+const app60 = app.computeLeaderboard(app.filterLeaderboardHistory(appGames, 60, nowTs), nowTs);
+const appSeason = app.computeLeaderboard(appGames, nowTs);
+const same = (a, b) => a.length === b.length && a.every((r, k) => r.name === b[k].name && Math.abs(r.ratio - b[k].rating) < 0.005);
+check(same(app60, d.rating.ranking60), `60-day ranking matches app: ${app60.map((r) => `${r.name} ${r.ratio.toFixed(2)}`).join(', ')}`);
+check(same(appSeason, d.rating.season), `season ranking matches app: ${appSeason.slice(0, 3).map((r) => `${r.name} ${r.ratio.toFixed(2)}`).join(', ')}`);
+let seriesOk = true;
+appGames.forEach((g, i) => {
+  const rows = app.computeLeaderboard(app.filterLeaderboardHistory(appGames, 60, g.ts), g.ts);
+  const mine = d.rating.series[i];
+  if (rows.length !== Object.keys(mine).length || rows.some((r) => Math.abs(r.ratio - mine[r.name]) > 1e-3)) seriesOk = false;
+});
+check(seriesOk, 'rolling 60-day rating after every game matches app');
+
 // 4. Representative frames for visual review.
-const frames = { title: 3.3, people: 9, wins_mid: 17.5, lead_change: 0, wins_final: 24, rounds: 35, mpr: 46, milestones: 53, grid_start: 55.05, grid_end: 59.95 };
-const lc = d.leadChanges.filter((l) => l.i > 20)[0];
-if (lc) frames.lead_change = 17.8; // both lead-change callouts visible
+const frames = { title: 3.3, people: 9, explain: 26.3, rating_mid: 33.7, rating_final: 43.5, rounds: 53, mpr: 65, milestones: 72.5, grid_start: 74.05, grid_end: 78.95 };
 const outDir = path.join(root, 'output/frames');
 mkdirSync(outDir, { recursive: true });
 for (const [k, t] of Object.entries(frames)) {

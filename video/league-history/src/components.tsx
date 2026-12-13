@@ -42,7 +42,7 @@ export const DateBadge: React.FC<{ date: string; sub?: string; opacity?: number 
 export const Captions: React.FC = () => {
   const f = useCurrentFrame();
   const t = f / FPS;
-  const line = narration.find((l) => t >= l.start - 0.1 && t <= Math.min(60, l.end + 0.5));
+  const line = narration.find((l) => t >= l.start - 0.1 && t <= l.end + 0.5);
   if (!line) return null;
   const o = Math.min(interpolate(t, [line.start - 0.1, line.start + 0.1], [0, 1], clamp), interpolate(t, [line.end + 0.3, line.end + 0.5], [1, 0], clamp));
   return (

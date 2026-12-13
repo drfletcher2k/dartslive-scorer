@@ -20,53 +20,71 @@
   {
     "id": 3,
     "file": "narration/line-3.wav",
-    "start": 12.6,
-    "end": 15.457,
-    "rate": 0,
-    "spoken": "Watch the wins build, and the lead change hands.",
-    "caption": "Watch the wins build, and the lead change hands."
+    "start": 12.4,
+    "end": 19.014,
+    "rate": 2,
+    "spoken": "Our ranking is not total wins. Every game gives each player a fair share: one half with two players, one quarter with four.",
+    "caption": "Our ranking is not total wins. Every game gives each player a fair share: ½ with two players, ¼ with four."
   },
   {
     "id": 4,
     "file": "narration/line-4.wav",
-    "start": 21.2,
-    "end": 26.768,
-    "rate": 0,
-    "spoken": "At the latest result: Dan sixty-five, Tobby fifty-four, Albie twenty-eight.",
-    "caption": "At the latest result: Dan 65, Tobby 54, Albie 28."
+    "start": 19.8,
+    "end": 26.753,
+    "rate": 1,
+    "spoken": "Add up those shares to get expected wins. Your rating is wins divided by expected wins. One point oh is even.",
+    "caption": "Add up those shares to get expected wins. Your rating is wins ÷ expected wins. 1.0× is even."
   },
   {
     "id": 5,
     "file": "narration/line-5.wav",
-    "start": 27.6,
-    "end": 35.95,
+    "start": 27.4,
+    "end": 32.396,
+    "rate": 1,
+    "spoken": "Here is the rolling sixty-day rating, game by game. Watch the lead change hands.",
+    "caption": "Here is the rolling 60-day rating, game by game. Watch the lead change hands."
+  },
+  {
+    "id": 6,
+    "file": "narration/line-6.wav",
+    "start": 39.2,
+    "end": 44.559,
+    "rate": 2,
+    "spoken": "At the latest result: Dan one point two six, Tobby one point two one, Edwards one point one two.",
+    "caption": "At the latest result: Dan 1.26×, Tobby 1.21×, Edwards 1.12×."
+  },
+  {
+    "id": 7,
+    "file": "narration/line-7.wav",
+    "start": 45.6,
+    "end": 53.95,
     "rate": 0,
     "spoken": "Tobby sets the nine-round benchmark, then does it again. In November, Dan joins Tobby. The record is shared.",
     "caption": "Tobby sets the 9-round benchmark, then does it again. In November, Dan joins Tobby. The record is shared."
   },
   {
-    "id": 6,
-    "file": "narration/line-6.wav",
-    "start": 38.6,
-    "end": 47.434,
+    "id": 8,
+    "file": "narration/line-8.wav",
+    "start": 56.6,
+    "end": 65.434,
     "rate": 0,
     "spoken": "Once marks per round are tracked, another race begins. Dan reaches three point two two. BB hits three in that same game.",
     "caption": "Once marks per round are tracked, another race begins. Dan reaches 3.22. BB hits 3.00 in that same game."
   },
   {
-    "id": 7,
-    "file": "narration/line-7.wav",
-    "start": 48.4,
-    "end": 54.606,
-    "rate": 2,
+    "id": 9,
+    "file": "narration/line-9.wav",
+    "start": 66.4,
+    "end": 73.265,
+    "rate": 1,
     "spoken": "Dan strings together seven straight wins. One hundred seventy games recorded. And every player has helped write this.",
     "caption": "Dan strings together 7 straight wins. 170 games recorded. And every player has helped write this."
   },
   {
-    "id": 8,
-    "file": "narration/line-8.wav",
-    "start": 55.8,
-    "end": 57.235,
+    "id": 10,
+    "file": "narration/line-10.wav",
+    "start": 74.8,
+    "end": 76.235,
     "rate": 0,
     "spoken": "Who's writing the next record?",
     "caption": "Who's writing the next record?"

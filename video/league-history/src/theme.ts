@@ -3,7 +3,7 @@ import raw from './data.json';
 import narrationRaw from './narration.json';
 
 export const FPS = 30;
-export const DURATION = 60 * FPS;
+export const DURATION = 79 * FPS;
 
 export type Game = { i: number; ts: number; date: string; short: string; players: string[]; winner: string; rounds: number | null };
 export type Player = { name: string; first: number; apps: number; wins: number; firstWin: number | null };
@@ -22,7 +22,18 @@ export type Data = {
     gameCount: number;
   };
   streak: { len: number; runs: { name: string; len: number; start: number; end: number; startDate: string; endDate: string }[] };
+  rating: {
+    windowDays: number;
+    minGames: number;
+    fieldSizes: number[];
+    series: Record<string, number>[];
+    leaders: { i: number; date: string; short: string; leader: string; rating: number }[];
+    ranking60: RankRow[];
+    season: RankRow[];
+    max: number;
+  };
 };
+export type RankRow = { rank: number; name: string; games: number; wins: number; expected: number; rating: number };
 export const data = raw as unknown as Data;
 export type NarrationLine = { id: number; file: string; start: number; end: number; caption: string };
 export const narration = narrationRaw as NarrationLine[];
@@ -31,11 +42,12 @@ export const narration = narrationRaw as NarrationLine[];
 export const S = {
   title: [0, 150],
   people: [150, 360],
-  wins: [360, 810],
-  rounds: [810, 1140],
-  mpr: [1140, 1440],
-  milestones: [1440, 1650],
-  grid: [1650, 1800],
+  explain: [360, 810],
+  rating: [810, 1350],
+  rounds: [1350, 1680],
+  mpr: [1680, 1980],
+  milestones: [1980, 2220],
+  grid: [2220, 2370],
 } as const;
 
 export const C = {

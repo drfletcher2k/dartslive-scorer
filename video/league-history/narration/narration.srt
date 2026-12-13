@@ -7,25 +7,33 @@ Every game leaves a mark. Our recorded story starts in May 2026.
 Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.
 
 3
-00:00:12,600 --> 00:00:15,857
-Watch the wins build, and the lead change hands.
+00:00:12,400 --> 00:00:19,414
+Our ranking is not total wins. Every game gives each player a fair share: ½ with two players, ¼ with four.
 
 4
-00:00:21,200 --> 00:00:27,168
-At the latest result: Dan 65, Tobby 54, Albie 28.
+00:00:19,800 --> 00:00:27,153
+Add up those shares to get expected wins. Your rating is wins ÷ expected wins. 1.0× is even.
 
 5
-00:00:27,600 --> 00:00:36,350
-Tobby sets the 9-round benchmark, then does it again. In November, Dan joins Tobby. The record is shared.
+00:00:27,400 --> 00:00:32,796
+Here is the rolling 60-day rating, game by game. Watch the lead change hands.
 
 6
-00:00:38,600 --> 00:00:47,834
-Once marks per round are tracked, another race begins. Dan reaches 3.22. BB hits 3.00 in that same game.
+00:00:39,200 --> 00:00:44,959
+At the latest result: Dan 1.26×, Tobby 1.21×, Edwards 1.12×.
 
 7
-00:00:48,400 --> 00:00:55,006
-Dan strings together 7 straight wins. 170 games recorded. And every player has helped write this.
+00:00:45,600 --> 00:00:54,350
+Tobby sets the 9-round benchmark, then does it again. In November, Dan joins Tobby. The record is shared.
 
 8
-00:00:55,800 --> 00:00:57,635
+00:00:56,600 --> 00:01:05,834
+Once marks per round are tracked, another race begins. Dan reaches 3.22. BB hits 3.00 in that same game.
+
+9
+00:01:06,400 --> 00:01:13,665
+Dan strings together 7 straight wins. 170 games recorded. And every player has helped write this.
+
+10
+00:01:14,800 --> 00:01:16,635
 Who's writing the next record?

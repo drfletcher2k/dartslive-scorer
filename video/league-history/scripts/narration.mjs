@@ -36,7 +36,6 @@ const mprText = (v) => v.toFixed(2);
 
 // ---------- lines (spoken + caption), derived from data ----------
 const g0 = data.games[0];
-const top3 = data.players.slice(0, 3);
 const rr = data.roundsRecord;
 const mt = data.mpr.top;
 const second = data.mpr.sameGame[0];
@@ -57,6 +56,8 @@ function roundsLine() {
 }
 
 // slot = [start seconds, latest end seconds]
+const r60 = data.rating.ranking60;
+const ratingWords = (v) => words(+v.toFixed(2));
 const lines = [
   { slot: [0.4, 5.1],
     spoken: `Every game leaves a mark. Our recorded story starts in ${month(g0.ts)}, ${yearWords(year(g0.ts))}.`,
@@ -64,25 +65,30 @@ const lines = [
   { slot: [5.4, 12.0],
     spoken: 'Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.',
     caption: 'Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.' },
-  { slot: [12.6, 17.0],
-    spoken: 'Watch the wins build, and the lead change hands.',
-    caption: 'Watch the wins build, and the lead change hands.' },
-  { slot: [21.2, 26.9],
-    spoken: `At the latest result: ${top3.map((p) => `${p.name} ${words(p.wins)}`).join(", ")}.`,
-    caption: `At the latest result: ${top3.map((p) => `${p.name} ${p.wins}`).join(', ')}.` },
-  { slot: [27.6, 37.6], ...roundsLine() },
-  { slot: [38.6, 47.8],
+  { slot: [12.4, 19.6],
+    spoken: 'Our ranking is not total wins. Every game gives each player a fair share: one half with two players, one quarter with four.',
+    caption: 'Our ranking is not total wins. Every game gives each player a fair share: ½ with two players, ¼ with four.' },
+  { slot: [19.8, 26.8],
+    spoken: 'Add up those shares to get expected wins. Your rating is wins divided by expected wins. One point oh is even.',
+    caption: 'Add up those shares to get expected wins. Your rating is wins ÷ expected wins. 1.0× is even.' },
+  { slot: [27.4, 33.0],
+    spoken: `Here is the rolling ${words(data.rating.windowDays)}-day rating, game by game. Watch the lead change hands.`,
+    caption: `Here is the rolling ${data.rating.windowDays}-day rating, game by game. Watch the lead change hands.` },
+  { slot: [39.2, 44.8],
+    spoken: `At the latest result: ${r60.slice(0, 3).map((p) => `${p.name} ${ratingWords(p.rating)}`).join(', ')}.`,
+    caption: `At the latest result: ${r60.slice(0, 3).map((p) => `${p.name} ${p.rating.toFixed(2)}×`).join(', ')}.` },
+  { slot: [45.6, 55.6], ...roundsLine() },
+  { slot: [56.6, 65.8],
     spoken: `Once marks per round are tracked, another race begins. ${mt.holders.join(' and ')} reaches ${words(mt.v)}. ${second.name} hits ${words(second.v)} in that same game.`,
     caption: `Once marks per round are tracked, another race begins. ${mt.holders.join(' and ')} reaches ${mprText(mt.v)}. ${second.name} hits ${mprText(second.v)} in that same game.` },
-  { slot: [48.4, 54.8],
+  { slot: [66.4, 73.8],
     spoken: `${st.runs[0].name} strings together ${words(st.len)} straight wins. ${cap(words(data.totals.games))} games recorded. And every player has helped write this.`,
     caption: `${st.runs[0].name} strings together ${st.len} straight wins. ${data.totals.games} games recorded. And every player has helped write this.` },
-  { slot: [55.8, 59.6],
+  { slot: [74.8, 78.6],
     spoken: "Who's writing the next record?",
     caption: "Who's writing the next record?" },
 ];
 
-// Trims leading/trailing SAPI silence (keeps 40 ms padding), rewrites the file, returns seconds.
 function wavSeconds(file) {
   const b = readFileSync(file);
   let off = 12, rate = 48000;
@@ -124,7 +130,7 @@ const srtTime = (s) => {
   const p = (n, w = 2) => String(n).padStart(w, '0');
   return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`;
 };
-writeFileSync(path.join(outDir, 'narration.srt'), out.map((l, i) => `${i + 1}\n${srtTime(l.start)} --> ${srtTime(Math.min(60, l.end + 0.4))}\n${l.caption}\n`).join('\n'));
+writeFileSync(path.join(outDir, 'narration.srt'), out.map((l, i) => `${i + 1}\n${srtTime(l.start)} --> ${srtTime(Math.min(79, l.end + 0.4))}\n${l.caption}\n`).join('\n'));
 writeFileSync(path.join(outDir, 'narration.txt'),
   '# Every Game Leaves a Mark - narration (voice: local Windows SAPI "Microsoft Zira Desktop")\n\n' +
   out.map((l) => `[${l.start.toFixed(1)}s-${l.end.toFixed(1)}s] ${l.caption}`).join('\n') + '\n');

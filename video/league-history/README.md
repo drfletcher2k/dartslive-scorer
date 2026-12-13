@@ -1,6 +1,6 @@
 # League history video: "Every Game Leaves a Mark"
 
-60 s, 1920×1080, 30 fps H.264/AAC MP4 built with Remotion from `data/history.json` (read-only).
+79 s, 1920×1080, 30 fps H.264/AAC MP4 built with Remotion from `data/history.json` (read-only).
 Storyboard: `docs/league-history-video-script.md`.
 
 ## Render
@@ -33,3 +33,6 @@ Remotion downloads its own headless Chrome on first render and ships its own ffm
 - MPR is plotted only where saved; missing MPR is unknown, never zero.
 - Rounds record credits the game winner; ties are shown as shared.
 - Winning run = consecutive archive games won by the same player.
+- Ranking = the app's weighted rating (`computeLeaderboard` in index.html): wins ÷ expected wins, expected = Σ 1/field size,
+  10+ games in the rolling 60-day window, ties to more wins. The video explains it, animates the rolling rating after every
+  game, and notes the full-season rating separately. `npm run verify` checks every value against the app's own functions.
