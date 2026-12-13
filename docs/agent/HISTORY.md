@@ -543,3 +543,8 @@ The live Home Assistant winner script sends clip ID bestaround to the Kitchen PC
 
 - Added docs/league-history-video-script.md: seven scenes totaling 60 seconds, 110-word voiceover, chart direction, full recorded-player closing grid, verified record dates, and optional supported stories. Source: read-only 172-game archive through December 12, 2026; display-only Carl/carl identity assumption disclosed.
 - Verified timeline continuity, win totals, nine-round ties, 3.22 MPR maximum, measurement coverage and roster inclusion against the saved history. History hash unchanged; no scoring/runtime changes or restart.
+
+## 2026-12-13 Codex: correct video start date
+
+- Owner confirmed league play started May 2026. Updated the video script to exclude the two 2025 results: 170 included games, Tobby 54 wins, 18 display identities; first included game is Jack vs Boo Piece on May 22, 2026. Removed the false year-long gap and Maddox, whose only saved appearances are excluded.
+- Protected data/history.json remains unchanged pending owner decision to remove or redate the two entries. Rechecked timing, counts, records, roster and raw snapshot hash.
