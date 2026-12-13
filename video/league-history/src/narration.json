@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1,
+    "file": "narration/line-1.wav",
+    "start": 0.4,
+    "end": 4.899,
+    "rate": 2,
+    "spoken": "Every game leaves a mark. Our recorded story starts in May, twenty twenty-six.",
+    "caption": "Every game leaves a mark. Our recorded story starts in May 2026."
+  },
+  {
+    "id": 2,
+    "file": "narration/line-2.wav",
+    "start": 5.4,
+    "end": 11.482,
+    "rate": 2,
+    "spoken": "Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.",
+    "caption": "Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story."
+  },
+  {
+    "id": 3,
+    "file": "narration/line-3.wav",
+    "start": 12.6,
+    "end": 15.457,
+    "rate": 0,
+    "spoken": "Watch the wins build, and the lead change hands.",
+    "caption": "Watch the wins build, and the lead change hands."
+  },
+  {
+    "id": 4,
+    "file": "narration/line-4.wav",
+    "start": 21.2,
+    "end": 26.768,
+    "rate": 0,
+    "spoken": "At the latest result: Dan sixty-five, Tobby fifty-four, Albie twenty-eight.",
+    "caption": "At the latest result: Dan 65, Tobby 54, Albie 28."
+  },
+  {
+    "id": 5,
+    "file": "narration/line-5.wav",
+    "start": 27.6,
+    "end": 35.95,
+    "rate": 0,
+    "spoken": "Tobby sets the nine-round benchmark, then does it again. In November, Dan joins Tobby. The record is shared.",
+    "caption": "Tobby sets the 9-round benchmark, then does it again. In November, Dan joins Tobby. The record is shared."
+  },
+  {
+    "id": 6,
+    "file": "narration/line-6.wav",
+    "start": 38.6,
+    "end": 47.434,
+    "rate": 0,
+    "spoken": "Once marks per round are tracked, another race begins. Dan reaches three point two two. BB hits three in that same game.",
+    "caption": "Once marks per round are tracked, another race begins. Dan reaches 3.22. BB hits 3.00 in that same game."
+  },
+  {
+    "id": 7,
+    "file": "narration/line-7.wav",
+    "start": 48.4,
+    "end": 54.606,
+    "rate": 2,
+    "spoken": "Dan strings together seven straight wins. One hundred seventy games recorded. And every player has helped write this.",
+    "caption": "Dan strings together 7 straight wins. 170 games recorded. And every player has helped write this."
+  },
+  {
+    "id": 8,
+    "file": "narration/line-8.wav",
+    "start": 55.8,
+    "end": 57.235,
+    "rate": 0,
+    "spoken": "Who's writing the next record?",
+    "caption": "Who's writing the next record?"
+  }
+]

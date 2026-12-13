@@ -1,0 +1,10 @@
+# Every Game Leaves a Mark - narration (voice: local Windows SAPI "Microsoft Zira Desktop")
+
+[0.4s-4.9s] Every game leaves a mark. Our recorded story starts in May 2026.
+[5.4s-11.5s] Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.
+[12.6s-15.5s] Watch the wins build, and the lead change hands.
+[21.2s-26.8s] At the latest result: Dan 65, Tobby 54, Albie 28.
+[27.6s-36.0s] Tobby sets the 9-round benchmark, then does it again. In November, Dan joins Tobby. The record is shared.
+[38.6s-47.4s] Once marks per round are tracked, another race begins. Dan reaches 3.22. BB hits 3.00 in that same game.
+[48.4s-54.6s] Dan strings together 7 straight wins. 170 games recorded. And every player has helped write this.
+[55.8s-57.2s] Who's writing the next record?
