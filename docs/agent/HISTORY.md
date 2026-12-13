@@ -538,3 +538,8 @@ docker compose up
 ## 2026-11-13 — Darts win clip loudness
 
 The live Home Assistant winner script sends clip ID bestaround to the Kitchen PC BarCelly mpv sidecar; playback logs confirm that path. Replaced the allowlisted local bestaround.ogg in place after measuring the original (-14.11 LUFS integrated, -3.41 dBTP). The replacement measures -10.02 LUFS and -1.58 dBTP, and retains the 16.99-second duration, stereo layout, and 44.1 kHz sample rate. Verified the installed file and original backup by hash. Rollback: restore C:\ProgramData\BarCelly\backups\bestaround-before-loudness-20261113.ogg to C:\ProgramData\BarCelly\clips\bestaround.ogg. No restart needed; the sidecar loads the file each play. Room playback was not triggered.
+
+## 2026-12-13 Codex: league-history video script
+
+- Added docs/league-history-video-script.md: seven scenes totaling 60 seconds, 110-word voiceover, chart direction, full recorded-player closing grid, verified record dates, and optional supported stories. Source: read-only 172-game archive through December 12, 2026; display-only Carl/carl identity assumption disclosed.
+- Verified timeline continuity, win totals, nine-round ties, 3.22 MPR maximum, measurement coverage and roster inclusion against the saved history. History hash unchanged; no scoring/runtime changes or restart.
