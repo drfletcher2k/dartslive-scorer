@@ -795,11 +795,16 @@ function renderNow(data) {
   const p   = s.players[idx];
   if (!p) { now.innerHTML = ''; prevNowKey = null; return; }
 
+  // The flash stops as soon as the thrower's first dart lands.
+  const thrown = !won && s.currentTurn && s.currentTurn.dartCount > 0;
   const key = (won ? 'win:' : 'throw:') + idx + ':' + p.name;
-  if (key === prevNowKey) return;
+  if (key === prevNowKey) {
+    if (thrown) now.querySelector('.ov-now')?.classList.remove('flash');
+    return;
+  }
   prevNowKey = key;
 
-  now.innerHTML = '<div class="ov-now' + (won ? ' win' : ' flash') + '" style="'
+  now.innerHTML = '<div class="ov-now' + (won ? ' win' : thrown ? '' : ' flash') + '" style="'
     + colorVars(p.name, idx) + '">'
     + '<span class="lbl">' + (won ? 'Winner' : 'Now throwing') + '</span>'
     + '<span class="who">' + esc(p.name) + '</span>'
