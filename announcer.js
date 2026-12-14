@@ -6,7 +6,6 @@
   const MUTE_KEY = 'dartslive-sound-muted';
   const WAKE_LEAD = 0.2;      // head start after idle so a sleeping output cannot eat the clip
   const IDLE_SECONDS = 1.5;
-  const FART_SECONDS = 0.8;   // fart.mp3 runs 2 s; cut it here with a quick fade
 
   // Which clip a Cutthroat dart earns. marksBefore is the thrower's marks on the
   // number before throwDart(). A dart counts if it adds a mark the thrower still
@@ -89,18 +88,17 @@
     }
   }
 
-  // Stand-in used until fart.mp3 exists.
+  // Dead-dart cue: a very short, low blip (replaces the fart clip).
   function makeFart() {
     const ac = context();
-    const length = Math.floor(ac.sampleRate * 0.45);
+    const length = Math.floor(ac.sampleRate * 0.12);
     const buffer = ac.createBuffer(1, length, ac.sampleRate);
     const data = buffer.getChannelData(0);
     let phase = 0;
     for (let i = 0; i < length; i++) {
       const t = i / length;
-      phase += (95 - 45 * t + (Math.random() - 0.5) * 60) / ac.sampleRate;
-      const buzz = (phase % 1) < 0.35 ? 1 : -0.4;
-      data[i] = 0.35 * buzz * Math.min(1, t * 25) * (1 - t);
+      phase += (150 - 60 * t) / ac.sampleRate;
+      data[i] = 0.5 * Math.sin(2 * Math.PI * phase) * Math.min(1, t * 40) * (1 - t) * (1 - t);
     }
     return buffer;
   }
@@ -116,7 +114,7 @@
     try {
       stop();
       if (muted || !name) return;
-      let clip = buffers.get(name);
+      let clip = name === 'fart' ? null : buffers.get(name);
       if (!clip && name === 'fart') clip = synthFart || (synthFart = { buffer: makeFart(), offset: 0, gain: 1 });
       if (!clip) { if (fallback) fallback(); return; }
       const source = context().createBufferSource();
@@ -129,12 +127,6 @@
       const startAt = now + (now - lastPlayed > IDLE_SECONDS ? WAKE_LEAD : 0);
       lastPlayed = startAt;
       source.start(startAt, clip.offset);
-      if (name === 'fart') {
-        const end = startAt + FART_SECONDS;
-        volume.gain.setValueAtTime(clip.gain, end - 0.15);
-        volume.gain.linearRampToValueAtTime(0, end);
-        source.stop(end);
-      }
       current = source;
     } catch (_) { /* audio must never interrupt scoring */ }
   }
