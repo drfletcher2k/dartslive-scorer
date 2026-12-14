@@ -33,6 +33,7 @@ Remotion downloads its own headless Chrome on first render and ships its own ffm
 - MPR is plotted only where saved; missing MPR is unknown, never zero.
 - Rounds record credits the game winner; ties are shown as shared.
 - Winning run = consecutive archive games won by the same player.
-- Ranking = the app's weighted rating (`computeLeaderboard` in index.html): wins ÷ expected wins, expected = Σ 1/field size,
-  10+ games in the rolling 60-day window, ties to more wins. The video explains it, animates the rolling rating after every
-  game, and notes the full-season rating separately. `npm run verify` checks every value against the app's own functions.
+- Ranking = the app's OpenSkill rating (`computeLeaderboard` and the OpenSkill block in index.html, loaded at build time):
+  μ − 3σ from finishing order; old games count the winner 1st and everyone else tied 2nd; ties to more wins. The race
+  shows the rating after every game from all league games so far; the snapshot ranks games in the last 60 days.
+  `npm run verify` checks every value against the app's own functions.

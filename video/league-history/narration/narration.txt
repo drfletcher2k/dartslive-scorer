@@ -2,10 +2,10 @@
 
 [0.4s-4.9s] Every game leaves a mark. Our recorded story starts in May 2026.
 [5.4s-11.5s] Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.
-[12.4s-19.0s] Our ranking is not total wins. Every game gives each player a fair share: ½ with two players, ¼ with four.
-[19.8s-26.8s] Add up those shares to get expected wins. Your rating is wins ÷ expected wins. 1.0× is even.
-[27.4s-32.4s] Here is the rolling 60-day rating, game by game. Watch the lead change hands.
-[39.2s-44.6s] At the latest result: Dan 1.26×, Tobby 1.21×, Edwards 1.12×.
+[12.4s-18.4s] Our ranking is not total wins. It rates who you finish ahead of, and how strong they were.
+[19.8s-26.6s] Everyone starts at zero. Beat strong players to climb fast. The more you play, the more it trusts you.
+[27.4s-32.4s] Here is the rating after every game, all season long. Watch the lead change hands.
+[39.2s-44.7s] At the latest result: Tobby 21.8, Dan 20.4, Albie 17.6.
 [45.6s-54.0s] Tobby sets the 9-round benchmark, then does it again. In November, Dan joins Tobby. The record is shared.
 [56.6s-65.4s] Once marks per round are tracked, another race begins. Dan reaches 3.22. BB hits 3.00 in that same game.
 [66.4s-73.3s] Dan strings together 7 straight wins. 170 games recorded. And every player has helped write this.

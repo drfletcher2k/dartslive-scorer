@@ -47,14 +47,14 @@
             <button type="button" id="lb-period-all" role="tab" data-days="all" aria-controls="lb-results" aria-selected="false" tabindex="-1">All time</button>
           </div>
           <div class="lb-eligibility">
-            <span id="lb-eligibility-period">Last 60 days · rolling 60-day rating · 10+ games per window</span><br>
-            Rating: compared with a fair share of wins &middot; 1.0&times; is even
+            <span id="lb-eligibility-period">Last 60 days · rating from all games up to each day</span><br>
+            Rating: OpenSkill from finishing order (&mu; &minus; 3&sigma;) &middot; TTV/turn and MPR after 100 turns
           </div>
           <div id="lb-results" role="tabpanel" aria-labelledby="lb-period-history" tabindex="0">
             <div id="lb-rating-history"></div>
             <table class="lb-table" id="lb-ranking-table" hidden>
               <thead>
-                <tr><th>#</th><th>Player</th><th>W</th><th>GP</th><th>Win %</th><th>Last 5</th><th>Rating</th></tr>
+                <tr><th>Rank</th><th>Player</th><th>Rating</th><th>TTV/turn</th><th>MPR</th><th>W–G</th><th>Last 5</th></tr>
               </thead>
               <tbody id="lb-tbody"></tbody>
             </table>
@@ -1792,6 +1792,56 @@ function cricketMprByName(s) {
   return out;
 }
 
+// TTV per turn for the leaderboard. The turn's starting marks are kept on the
+// game state (like mprStats) so undo rolls them back with everything else.
+function captureCricketPreTurn(s, pi) {
+  try {
+    s.ttvPreTurn = {
+      playerMarks: { ...s.players[pi].marks },
+      opponentMarks: s.players.filter((_, i) => i !== pi).map(p => ({ marks: { ...p.marks } })),
+    };
+    s.ttvTurnWeight = 0;
+  } catch (err) { /* stats are cosmetic */ }
+}
+
+function recordCricketTTV(pi) {
+  try {
+    const s = app.game.state;
+    const darts = s.currentTurn.dartCount === 0 ? s.history[0].darts : s.currentTurn.darts;
+    const ttv = _calcCricketTTV({ preTurnState: s.ttvPreTurn, darts });
+    const total = ttv ? ttv.totalWeight : 0;
+    const st = cricketStats(s)[pi];
+    st.ttv = (st.ttv || 0) + total - (s.ttvTurnWeight || 0);
+    s.ttvTurnWeight = total;
+  } catch (err) { /* stats are cosmetic */ }
+}
+
+function cricketStatsByName(s) {
+  const stats = cricketStats(s);
+  const out = {};
+  s.players.forEach((p, i) => {
+    out[p.name] = { ttv: stats[i].ttv || 0, turns: stats[i].turns, marks: stats[i].marks };
+  });
+  return out;
+}
+
+// Finishing order, best first: winner, then numbers closed (more is better),
+// then points (cutthroat: lower is better). Equal players share a nested array.
+function cricketPlacements(s, cutthroat) {
+  const closed = p => _CRICKET_NUMS.filter(n => (p.marks[n] || 0) >= 3).length;
+  const others = s.players.filter((_, i) => i !== s.winner)
+    .map(p => ({ name: p.name, closed: closed(p), score: p.score }))
+    .sort((a, b) => b.closed - a.closed || (cutthroat ? a.score - b.score : b.score - a.score));
+  const groups = [];
+  others.forEach(p => {
+    const last = groups[groups.length - 1];
+    if (last && last[0].closed === p.closed && last[0].score === p.score) last.push(p);
+    else groups.push([p]);
+  });
+  return [s.players[s.winner].name,
+    ...groups.map(g => g.length === 1 ? g[0].name : g.map(p => p.name))];
+}
+
 // ---------------------------------------------------------------------------
 // Hit callout — big flash of each dart over the grid.
 // ---------------------------------------------------------------------------
@@ -2120,7 +2170,9 @@ function handleDart(segment, bypassGuards = false) {
     const prevPlayerIdx = app.game.state.currentPlayerIndex;
     const firstDart = app.game.state.currentTurn.dartCount === 0;
     const marksBefore = cricketMarksBefore(segment);   // throwDart() mutates these
+    if (firstDart) captureCricketPreTurn(app.game.state, prevPlayerIdx);
     const result = app.game.throwDart(segment);
+    recordCricketTTV(prevPlayerIdx);
     const verdict = overlayValueCricket(result, marksBefore);
     pushOverlayThrow(segment, verdict);
     const s = app.game.state;
@@ -2146,7 +2198,8 @@ function handleDart(segment, bypassGuards = false) {
     if (result.win) {
       const winnerName = s.players[s.winner].name;
       const rounds = Math.ceil(s.totalTurns / s.players.length);
-      recordCricketResult(s.players.map(p => p.name), winnerName, rounds, cricketMprByName(s));
+      recordCricketResult(s.players.map(p => p.name), winnerName, rounds, cricketMprByName(s),
+        cricketPlacements(s, app.game instanceof GameCutthroatCricket), cricketStatsByName(s));
       showWin(winnerName);
     }
   }
@@ -2517,10 +2570,12 @@ async function loadCricketHistory() {
   } catch (e) { return []; }
 }
 
-async function recordCricketResult(players, winner, rounds, mpr) {
+async function recordCricketResult(players, winner, rounds, mpr, placements, stats) {
   const record = { ts: Date.now(), players, winner, fieldSize: players.length };
   if (rounds != null) record.rounds = rounds;
   if (mpr && Object.keys(mpr).length) record.mpr = mpr;
+  if (placements) record.placements = placements;
+  if (stats) record.stats = stats;
   if (USE_API) {
     try {
       await fetch('/api/history', {
@@ -2537,24 +2592,91 @@ async function recordCricketResult(players, winner, rounds, mpr) {
   renderLeaderboard();
 }
 
-function computeLeaderboard(history, now = Date.now()) {
+// --- OpenSkill (Plackett-Luce) -------------------------------------------
+// Each player is a one-person team; ranks are 1 = best, equal ranks tie.
+const OS_MU = 25, OS_SIGMA = 25 / 3, OS_BETA = 25 / 6, OS_KAPPA = 0.0001, OS_TAU = 25 / 300;
+
+function openSkillRate(teams, ranks) {
+  const t = teams.map(r => ({ mu: r.mu, sigmaSq: r.sigma * r.sigma + OS_TAU * OS_TAU }));
+  const c = Math.sqrt(t.reduce((sum, r) => sum + r.sigmaSq + OS_BETA * OS_BETA, 0));
+  const sumQ = t.map((_, q) => t.reduce((sum, r, i) => ranks[i] >= ranks[q] ? sum + Math.exp(r.mu / c) : sum, 0));
+  const a = ranks.map(rank => ranks.filter(other => other === rank).length);
+  return t.map((r, i) => {
+    const expI = Math.exp(r.mu / c);
+    let omega = 0, delta = 0;
+    t.forEach((_, q) => {
+      if (ranks[q] > ranks[i]) return;
+      const quotient = expI / sumQ[q];
+      omega += (i === q ? 1 - quotient : -quotient) / a[q];
+      delta += quotient * (1 - quotient) / a[q];
+    });
+    const gamma = Math.sqrt(r.sigmaSq) / c;
+    return {
+      mu: r.mu + r.sigmaSq / c * omega,
+      sigma: Math.sqrt(r.sigmaSq) * Math.sqrt(Math.max(1 - gamma * r.sigmaSq / (c * c) * delta, OS_KAPPA)),
+    };
+  });
+}
+
+// Ranks from "placements" when recorded; older games: winner 1st, rest tied 2nd.
+function gameRanks(game) {
+  const players = [...new Set(game.players || [])];
+  const rankOf = {};
+  if (Array.isArray(game.placements)) {
+    game.placements.forEach((entry, i) =>
+      (Array.isArray(entry) ? entry : [entry]).forEach(name => { rankOf[name] = i + 1; }));
+    const last = game.placements.length + 1;
+    return players.map(name => rankOf[name] || last);
+  }
+  if (!players.includes(game.winner)) return null;
+  return players.map(name => name === game.winner ? 1 : 2);
+}
+
+function openSkillOrdinal(r) {
+  return r.mu - 3 * r.sigma;
+}
+
+// Replays games oldest to newest from scratch. onGame(ts, ratings) runs before each game.
+function openSkillRatings(history, onGame) {
+  const ratings = new Map();
+  history.slice().sort((a, b) => a.ts - b.ts).forEach(game => {
+    if (onGame) onGame(game.ts, ratings);
+    const players = [...new Set(game.players || [])];
+    const ranks = gameRanks(game);
+    if (players.length >= 2 && ranks) {
+      const updated = openSkillRate(players.map(name => ratings.get(name) || { mu: OS_MU, sigma: OS_SIGMA }), ranks);
+      players.forEach((name, i) => ratings.set(name, updated[i]));
+    }
+  });
+  return ratings;
+}
+// --- end OpenSkill -------------------------------------------------------
+
+const LB_MIN_STAT_TURNS = 100;
+
+function computeLeaderboard(history) {
   const map = {};
-  const recentCutoff = now - (90 * 24 * 60 * 60 * 1000);
   history.forEach(game => {
     game.players.forEach(name => {
-      if (!map[name]) map[name] = { name, games: 0, recentGames: 0, wins: 0, expected: 0 };
+      if (!map[name]) map[name] = { name, games: 0, wins: 0, ttv: 0, marks: 0, turns: 0 };
       map[name].games++;
-      if (game.ts >= recentCutoff) map[name].recentGames++;
-      map[name].expected += 1 / game.fieldSize;
       if (name === game.winner) map[name].wins++;
+      const st = game.stats && game.stats[name];
+      if (st && st.turns > 0) {
+        map[name].ttv += st.ttv || 0;
+        map[name].marks += st.marks || 0;
+        map[name].turns += st.turns;
+      }
     });
   });
+  const ratings = openSkillRatings(history);
   return Object.values(map)
-    .filter(p => p.games >= 10 && p.recentGames > 0)
+    .filter(p => p.games >= 1)
     .map(p => ({
       ...p,
-      winPercentage: p.games > 0 ? (p.wins / p.games) * 100 : 0,
-      ratio: p.expected > 0 ? p.wins / p.expected : 0,
+      rating: openSkillOrdinal(ratings.get(p.name) || { mu: OS_MU, sigma: OS_SIGMA }),
+      ttvPerTurn: p.turns >= LB_MIN_STAT_TURNS ? p.ttv / p.turns : null,
+      mpr: p.turns >= LB_MIN_STAT_TURNS ? p.marks / p.turns : null,
       // Oldest to newest, so the rightmost dot is the latest game
       last5: history
         .filter(g => g.players.includes(p.name))
@@ -2562,18 +2684,25 @@ function computeLeaderboard(history, now = Date.now()) {
         .slice(-5)
         .map(g => g.winner === p.name),
     }))
-    .sort((a, b) => b.ratio - a.ratio || b.wins - a.wins);
+    .sort((a, b) => b.rating - a.rating || b.wins - a.wins);
 }
 
-// Daily snapshots use the same rating and eligibility as the 60-day table,
-// evaluated at each historical date, including games before the visible range.
+// Daily rating (ordinal) for players active in the last 60 days, each day
+// using all history up to that day. Null before a player's first game.
 function buildRatingHistory(history, now = Date.now()) {
   const day = 24 * 60 * 60 * 1000;
   const times = Array.from({ length: 61 }, (_, i) => now - (60 - i) * day);
-  const snapshots = times.map(ts => new Map(
-    computeLeaderboard(filterLeaderboardHistory(history, 60, ts), ts)
-      .map(player => [player.name, player.ratio])
-  ));
+  const active = new Set(filterLeaderboardHistory(history, 60, now).flatMap(g => g.players || []));
+  const snapshots = times.map(() => new Map());
+  let next = 0;
+  const snap = (until, ratings) => {
+    while (next < times.length && times[next] < until) {
+      ratings.forEach((r, name) => { if (active.has(name)) snapshots[next].set(name, openSkillOrdinal(r)); });
+      next++;
+    }
+  };
+  const final = openSkillRatings(history.filter(g => g.ts <= now), (ts, ratings) => snap(ts, ratings));
+  snap(Infinity, final);
   const names = [...new Set(snapshots.flatMap(snapshot => [...snapshot.keys()]))].sort();
   return names.map(name => ({
     name,
@@ -2592,20 +2721,22 @@ function renderRatingHistory(history) {
   const left = 48, right = 16, top = 20, bottom = 38;
   const start = series[0].points[0].ts;
   const end = series[0].points[60].ts;
-  const maxRating = Math.max(1, ...series.flatMap(player => player.points.map(point => point.rating || 0)));
-  const tickStep = Math.max(0.5, Math.ceil(maxRating / 4 * 2) / 2);
+  const plotted = series.flatMap(player => player.points.map(point => point.rating)).filter(r => r !== null);
+  const maxRating = Math.max(1, ...plotted);
+  const minRating = Math.min(0, ...plotted);
+  const tickStep = Math.max(1, Math.ceil((maxRating - minRating) / 4));
+  const floor = Math.floor(minRating / tickStep) * tickStep;
   const ceiling = Math.ceil(maxRating / tickStep) * tickStep;
   const x = ts => left + (ts - start) / (end - start) * (width - left - right);
-  const y = rating => height - bottom - rating / ceiling * (height - top - bottom);
+  const y = rating => height - bottom - (rating - floor) / (ceiling - floor) * (height - top - bottom);
   const date = ts => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="lb-chart-title lb-chart-desc">` +
     '<title id="lb-chart-title">Player rating over the last 60 days</title>' +
-    '<desc id="lb-chart-desc">Daily rolling 60-day ratings. Lines start after ten games and have gaps when fewer than ten games qualify. The dashed line at 1.0 is a fair share of wins. Player names and latest plotted ratings follow the graph.</desc>';
-  for (let tick = 0; tick <= ceiling; tick += tickStep) {
+    '<desc id="lb-chart-desc">Daily OpenSkill rating (mu minus 3 sigma) from all games up to each day, for players active in the last 60 days. Lines start at a player\'s first game. Player names and latest ratings follow the graph.</desc>';
+  for (let tick = floor; tick <= ceiling; tick += tickStep) {
     svg += `<line class="lb-chart-grid" x1="${left}" x2="${width - right}" y1="${y(tick)}" y2="${y(tick)}"/>` +
-      `<text class="lb-chart-label" x="${left - 8}" y="${y(tick) + 5}" text-anchor="end">${tick.toFixed(1)}×</text>`;
+      `<text class="lb-chart-label" x="${left - 8}" y="${y(tick) + 5}" text-anchor="end">${tick.toFixed(0)}</text>`;
   }
-  svg += `<line class="lb-chart-even" x1="${left}" x2="${width - right}" y1="${y(1)}" y2="${y(1)}"/>`;
   [0, 0.5, 1].forEach((fraction, i) => {
     const ts = start + fraction * (end - start);
     svg += `<text class="lb-chart-label" x="${x(ts)}" y="${height - 10}" text-anchor="${['start', 'middle', 'end'][i]}">${escHtml(date(ts))}</text>`;
@@ -2622,11 +2753,11 @@ function renderRatingHistory(history) {
     const points = player.points.filter(point => point.rating !== null);
     points.forEach((point, j) => {
       svg += `<circle cx="${x(point.ts)}" cy="${y(point.rating)}" r="${j === points.length - 1 ? 3.5 : 4}" fill="${j === points.length - 1 ? color : 'transparent'}" class="lb-chart-point">` +
-        `<title>${escHtml(player.name)} · ${escHtml(date(point.ts))} · ${point.rating.toFixed(2)}×</title></circle>`;
+        `<title>${escHtml(player.name)} · ${escHtml(date(point.ts))} · ${point.rating.toFixed(1)}</title></circle>`;
     });
     const latest = points[points.length - 1];
     return `<li><span class="lb-chart-swatch" style="background:${color}"></span>` +
-      `${escHtml(player.name)} <strong>${latest.rating.toFixed(2)}×</strong>` +
+      `${escHtml(player.name)} <strong>${latest.rating.toFixed(1)}</strong>` +
       `${player.points[60].rating === null ? ` <span>(last ${escHtml(date(latest.ts))})</span>` : ''}</li>`;
   }).join('');
   container.innerHTML = svg + '</svg><ul class="lb-chart-legend" aria-label="Players and latest plotted ratings">' + legend + '</ul>';
@@ -2720,10 +2851,10 @@ async function renderLeaderboard() {
   document.getElementById('lb-ranking-table').hidden = showHistory;
   document.getElementById('lb-rating-history').hidden = !showHistory;
   document.getElementById('lb-eligibility-period').textContent = showHistory
-    ? 'Last 60 days · rolling 60-day rating · 10+ games per window'
+    ? 'Last 60 days · rating from all games up to each day'
     : leaderboardDays === null
-    ? 'Eligible: 10+ games all time · active within 90 days'
-    : `Eligible: 10+ games in the last ${leaderboardDays} days`;
+    ? 'Eligible: 1+ game all time'
+    : `Eligible: 1+ game in the last ${leaderboardDays} days`;
 
   renderLowestRounds(history);
   renderTopMpr(history);
@@ -2733,7 +2864,7 @@ async function renderLeaderboard() {
     empty.style.display = hasHistory ? 'none' : '';
     empty.textContent = lastHistoryFetchFailed
       ? "Can't reach server — rating history unavailable"
-      : 'No rating history yet — 10 games within a 60-day window required';
+      : 'No rating history yet — no games in the last 60 days';
     empty.classList.toggle('lb-error', lastHistoryFetchFailed);
     return;
   }
@@ -2743,11 +2874,7 @@ async function renderLeaderboard() {
     empty.style.display = '';
     empty.textContent = lastHistoryFetchFailed
       ? "Can't reach server — leaderboard unavailable"
-      : periodHistory.length
-        ? leaderboardDays === null
-          ? 'No eligible players yet — 10 games and one within 90 days required'
-          : `No eligible players yet — 10 games in the last ${leaderboardDays} days required`
-        : leaderboardDays === null ? 'No games recorded yet' : `No games recorded in the last ${leaderboardDays} days`;
+      : leaderboardDays === null ? 'No games recorded yet' : `No games recorded in the last ${leaderboardDays} days`;
     empty.classList.toggle('lb-error', lastHistoryFetchFailed);
     return;
   }
@@ -2757,18 +2884,15 @@ async function renderLeaderboard() {
   rows.forEach((p, i) => {
     const tr   = document.createElement('tr');
     const pc   = getPlayerColor(p.name, i);
-    const winPercentageDisplay = p.winPercentage.toFixed(1) + '%';
-    const ratioDisplay = p.ratio.toFixed(1) + '×';
-    const cls  = p.ratio > 1.05 ? 'lb-ratio lb-pos' : p.ratio < 0.95 ? 'lb-ratio lb-neg' : 'lb-ratio';
     tr.innerHTML =
       `<td class="lb-rank">${i + 1}</td>` +
       `<td class="lb-name" style="color:${pc.color}">${escHtml(p.name)}</td>` +
-      `<td>${p.wins}</td>` +
-      `<td>${p.games}</td>` +
-      `<td class="lb-win-pct">${winPercentageDisplay}</td>` +
+      `<td class="lb-ratio">${p.rating.toFixed(1)}</td>` +
+      `<td class="lb-win-pct">${p.ttvPerTurn === null ? '—' : p.ttvPerTurn.toFixed(1)}</td>` +
+      `<td class="lb-win-pct">${p.mpr === null ? '—' : p.mpr.toFixed(2)}</td>` +
+      `<td>${p.wins}–${p.games}</td>` +
       `<td class="lb-form" aria-label="Last 5: ${p.last5.filter(Boolean).length} won, ${p.last5.filter(w => !w).length} lost">` +
-        p.last5.map(w => `<span class="lb-form-dot ${w ? 'w' : 'l'}"></span>`).join('') + `</td>` +
-      `<td class="${cls}">${ratioDisplay}</td>`;
+        p.last5.map(w => `<span class="lb-form-dot ${w ? 'w' : 'l'}"></span>`).join('') + `</td>`;
     tbody.appendChild(tr);
   });
 }

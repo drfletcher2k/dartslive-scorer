@@ -252,7 +252,7 @@ export const MilestonesScene: React.FC = () => {
   const f = useCurrentFrame();
   const st = data.streak;
   const grow = interpolate(f, [70, 130], [0, 1], { ...clamp, easing: ease });
-  const scaleMax = Math.max(2, Math.ceil(Math.max(...RT.ranking60.map((r) => r.rating)) * 2) / 2);
+  const scaleMax = Math.max(5, Math.ceil(Math.max(...RT.ranking60.map((r) => r.rating)) / 5) * 5);
   const card = (start: number, big: string, label: string, sub: string) => (
     <div style={{ opacity: fadeIn(f, start), transform: `translateY(${rise(f, start)}px)`, background: C.panel, border: `1px solid ${C.panelBorder}`, borderRadius: 18, padding: '26px 34px', marginBottom: 28, display: 'flex', alignItems: 'center', gap: 30 }}>
       <div style={{ color: C.gold, fontSize: 120, fontWeight: 800, lineHeight: 1, ...num }}>{big}</div>
@@ -273,28 +273,28 @@ export const MilestonesScene: React.FC = () => {
         {card(48, String(data.totals.games), 'RECORDED GAMES', `${data.totals.firstDate.replace(/, \d{4}$/, '')} – ${data.totals.lastDate} · ${data.totals.displayPlayers} players`)}
       </div>
       <div style={{ position: 'absolute', left: 990, top: 228, width: 810, opacity: fadeIn(f, 62) }}>
-        <div style={{ color: C.muted, fontSize: 22, fontWeight: 700, letterSpacing: 3, marginBottom: 10 }}>WEIGHTED RANKING · LAST {RT.windowDays} DAYS</div>
+        <div style={{ color: C.muted, fontSize: 22, fontWeight: 700, letterSpacing: 3, marginBottom: 10 }}>OPENSKILL RANKING · LAST {RT.windowDays} DAYS</div>
         {RT.ranking60.map((r) => (
           <div key={r.name} style={{ display: 'flex', alignItems: 'center', height: 50 }}>
             <span style={{ width: 44, color: C.muted, fontSize: 26, fontWeight: 800, ...num }}>{r.rank}</span>
             <span style={{ width: 140, color: C.text, fontSize: 28, fontWeight: 700 }}>{r.name}</span>
             <div style={{ position: 'relative', flex: 1, height: 22 }}>
-              <div style={{ position: 'absolute', left: 0, top: 0, height: 22, width: `${(r.rating / scaleMax) * 100 * grow}%`, background: color(r.name), borderRadius: 4 }} />
-              <div style={{ position: 'absolute', left: `${(1 / scaleMax) * 100}%`, top: -6, width: 3, height: 34, background: C.gold }} />
+              <div style={{ position: 'absolute', left: 0, top: 0, height: 22, width: `${(Math.max(0, r.rating) / scaleMax) * 100 * grow}%`, background: color(r.name), borderRadius: 4 }} />
             </div>
-            <span style={{ width: 100, textAlign: 'right', color: C.text, fontSize: 28, fontWeight: 800, ...num }}>{r.rating.toFixed(2)}×</span>
-            <span style={{ width: 150, textAlign: 'right', color: C.muted, fontSize: 20, fontWeight: 600, ...num }}>{r.wins} W ÷ {r.expected.toFixed(1)} exp</span>
+            <span style={{ width: 100, textAlign: 'right', color: C.text, fontSize: 28, fontWeight: 800, ...num }}>{r.rating.toFixed(1)}</span>
+            <span style={{ width: 150, textAlign: 'right', color: C.muted, fontSize: 20, fontWeight: 600, ...num }}>{r.wins}–{r.games} W–G</span>
           </div>
         ))}
-        <div style={{ color: C.gold, fontSize: 19, fontWeight: 700, marginLeft: 184 + 0, marginTop: 2 }}>gold mark = 1.0× fair share</div>
         <div style={{ marginTop: 18, color: C.muted, fontSize: 21, fontWeight: 600, lineHeight: 1.45 }}>
           <span style={{ color: C.text, fontWeight: 700 }}>Full season since {data.games[0].short}: </span>
-          {RT.season.slice(0, 3).map((r) => `${r.rank}. ${r.name} ${r.rating.toFixed(2)}×`).join(' · ')}
+          {RT.season.slice(0, 3).map((r) => `${r.rank}. ${r.name} ${r.rating.toFixed(1)}`).join(' · ')}
         </div>
-        <div style={{ marginTop: 10, color: C.muted, fontSize: 21, fontWeight: 600, lineHeight: 1.45 }}>
-          <span style={{ color: C.text, fontWeight: 700 }}>Not ranked (under {RT.minGames} games in {RT.windowDays} days): </span>
-          {unranked.map((p) => p.name).join(', ')}
-        </div>
+        {unranked.length ? (
+          <div style={{ marginTop: 10, color: C.muted, fontSize: 21, fontWeight: 600, lineHeight: 1.45 }}>
+            <span style={{ color: C.text, fontWeight: 700 }}>No games in the last {RT.windowDays} days: </span>
+            {unranked.map((p) => p.name).join(', ')}
+          </div>
+        ) : null}
       </div>
     </AbsoluteFill>
   );
@@ -316,7 +316,7 @@ export const GridScene: React.FC<{ fadeFrames: number }> = ({ fadeFrames }) => {
           return (
             <div key={p.name} style={{ background: C.panel, border: `1px solid ${C.panelBorder}`, borderTop: `6px solid ${color(p.name)}`, borderRadius: 14, padding: '16px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
               <div style={{ color: C.text, fontSize: 36, fontWeight: 800, whiteSpace: 'nowrap' }}>{p.name}</div>
-              <div style={{ color: r ? C.gold : C.muted, fontSize: 26, fontWeight: 700, marginTop: 6, ...num }}>{r ? `#${r.rank} · ${r.rating.toFixed(2)}×` : 'Not ranked yet'}</div>
+              <div style={{ color: r ? C.gold : C.muted, fontSize: 26, fontWeight: 700, marginTop: 6, ...num }}>{r ? `#${r.rank} · ${r.rating.toFixed(1)}` : `No games in ${RT.windowDays} days`}</div>
               <div style={{ color: C.muted, fontSize: 23, fontWeight: 600, ...num }}>{p.wins} {p.wins === 1 ? 'win' : 'wins'} · {p.apps} {p.apps === 1 ? 'game' : 'games'}</div>
             </div>
           );
@@ -324,7 +324,7 @@ export const GridScene: React.FC<{ fadeFrames: number }> = ({ fadeFrames }) => {
       </div>
       <div style={{ position: 'absolute', top: 852, width: '100%', textAlign: 'center' }}>
         <div style={{ color: C.gold, fontSize: 46, fontWeight: 800 }}>Who writes the next record?</div>
-        <div style={{ color: C.muted, fontSize: 22, fontWeight: 600, marginTop: 4 }}>Rank = weighted rating, last {RT.windowDays} days, {RT.minGames}+ games</div>
+        <div style={{ color: C.muted, fontSize: 22, fontWeight: 600, marginTop: 4 }}>Rank = OpenSkill rating, games in the last {RT.windowDays} days</div>
       </div>
     </AbsoluteFill>
   );

@@ -1,75 +1,76 @@
-// Verifies the leaderboard eligibility rule from the code that ships in index.html.
+// Verifies the OpenSkill leaderboard from the code that ships in index.html.
 const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const match = html.match(/function computeLeaderboard\(history, now = Date.now\(\)\) \{[\s\S]*?\r?\n\}/);
-if (!match) {
-  console.error('FAIL  could not find computeLeaderboard() in index.html');
-  process.exit(1);
-}
+const grab = re => {
+  const m = html.match(re);
+  if (!m) { console.error('FAIL  could not find ' + re); process.exit(1); }
+  return m[0];
+};
+const source = [
+  grab(/\/\/ --- OpenSkill \(Plackett-Luce\)[\s\S]*?\/\/ --- end OpenSkill[^\n]*/),
+  grab(/const LB_MIN_STAT_TURNS = \d+;/),
+  grab(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/),
+  grab(/function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}/),
+  grab(/function buildRatingHistory\([\s\S]*?\r?\n\}/),
+].join('\n');
+eval(source + ';Object.assign(globalThis, { openSkillRatings, openSkillOrdinal, computeLeaderboard, buildRatingHistory, filterLeaderboardHistory, gameRanks });');
 
-const source = match[0];
-eval(source + ';globalThis.computeLeaderboard = computeLeaderboard;');
-const filterSource = html.match(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/)[0];
-eval(filterSource + ';globalThis.filterLeaderboardHistory = filterLeaderboardHistory;');
-const graphSource = html.match(/function buildRatingHistory\([\s\S]*?\r?\n\}/)[0];
-eval(graphSource + ';globalThis.buildRatingHistory = buildRatingHistory;');
-
-const now = Date.UTC(2026, 8, 1);
+const now = Date.UTC(2026, 11, 1);
 Date.now = () => now;
 const day = 24 * 60 * 60 * 1000;
-const games = (name, count, ageDays, winner) => Array.from({ length: count }, () => ({
-  ts: now - (ageDays * day), players: [name, 'Opponent'], winner, fieldSize: 2,
-}));
+const START = 25 - 3 * (25 / 3); // ordinal of a new player
 
-const rows = computeLeaderboard([
-  ...games('Participant', 10, 1, 'Opponent'),
-  ...games('Inactive', 10, 91, 'Inactive'),
-  ...games('Too New', 9, 1, 'Too New'),
-]);
-
-const names = rows.map(row => row.name);
-const participant = rows.find(row => row.name === 'Participant');
-const periodGames = [
-  ...games('Regular', 10, 10, 'Regular'),
-  ...games('Regular', 10, 45, 'Opponent'),
-  ...games('Regular', 10, 75, 'Opponent'),
-  ...games('Regular', 10, 100, 'Opponent'),
+// 3-game sample with a tie (Albie and BB tie for 2nd in game 3).
+const sample = [
+  { ts: now - 3 * day, players: ['Dan', 'Albie', 'BB', 'Tobby'], winner: 'Dan', fieldSize: 4 },
+  { ts: now - 2 * day, players: ['Dan', 'Albie', 'BB', 'Tobby'], winner: 'Dan', fieldSize: 4,
+    placements: ['Dan', 'Albie', 'BB', 'Tobby'] },
+  { ts: now - 1 * day, players: ['Dan', 'Albie', 'BB', 'Tobby'], winner: 'Dan', fieldSize: 4,
+    placements: ['Dan', ['Albie', 'BB'], 'Tobby'] },
 ];
-const periodRows = days => computeLeaderboard(filterLeaderboardHistory(periodGames, days))
-  .find(row => row.name === 'Regular');
-const boundaryGames = [30 * day, 30 * day + 1, -1].map(age => ({ ts: now - age }));
-const ratingHistory = buildRatingHistory(periodGames);
-const regularHistory = ratingHistory.find(player => player.name === 'Regular');
-const gapHistory = buildRatingHistory([
-  ...games('Returning', 10, 90, 'Returning'),
-  ...games('Returning', 10, 1, 'Opponent'),
-]).find(player => player.name === 'Returning');
+const ratings = openSkillRatings(sample);
+const ord = name => openSkillOrdinal(ratings.get(name));
+console.log('Sample ratings (mu, sigma, ordinal):');
+for (const [name, r] of ratings) console.log(`  ${name.padEnd(6)} ${r.mu.toFixed(3)}  ${r.sigma.toFixed(3)}  ${openSkillOrdinal(r).toFixed(1)}`);
+
+const firstGame = openSkillRatings(sample.slice(0, 1));
+const rows = computeLeaderboard(sample);
+const withStats = [
+  ...sample,
+  ...Array.from({ length: 10 }, (_, i) => ({ ts: now - (i + 4) * day, players: ['Dan', 'Albie'], winner: 'Dan', fieldSize: 2,
+    stats: { Dan: { ttv: 120, turns: 10, marks: 25 }, Albie: { ttv: 50, turns: 9, marks: 10 } } })),
+];
+const statRows = computeLeaderboard(withStats);
+const dan = statRows.find(r => r.name === 'Dan');
+const albie = statRows.find(r => r.name === 'Albie');
+const series = buildRatingHistory(sample);
+const danSeries = series.find(s => s.name === 'Dan');
+
 const checks = [
-  ['a non-winning participant with 10 recent appearances qualifies', names.includes('Participant')],
-  ['win percentage is calculated from wins and games played', participant.winPercentage === 0],
-  ['a player with no appearance in 90 days is hidden', !names.includes('Inactive')],
-  ['a player with fewer than 10 games is hidden', !names.includes('Too New')],
-  ['30 days counts only recent games and wins', periodRows(30).games === 10 && periodRows(30).wins === 10],
-  ['60 days computes period win percentage and rating', periodRows(60).games === 20 && periodRows(60).winPercentage === 50 && periodRows(60).ratio === 1],
-  ['90 days includes games between 60 and 90 days', periodRows(90).games === 30],
-  ['all time includes older games', periodRows(null).games === 40],
-  ['last five results come from the selected period', periodRows(30).last5.every(Boolean)],
-  ['ten-game minimum applies within the selected period', !computeLeaderboard(filterLeaderboardHistory([
-    ...games('Occasional', 9, 1, 'Occasional'), ...games('Occasional', 10, 45, 'Occasional'),
-  ], 30)).some(row => row.name === 'Occasional')],
-  ['cutoff is inclusive and excludes older and future games', filterLeaderboardHistory(boundaryGames, 30).length === 1],
-  ['filtering preserves the original history', periodGames.length === 40],
-  ['history is the first and default tab, retaining the 60-day table', html.includes("let leaderboardView = 'history';") && /role="tablist"[^>]*>\s*<button[^>]*data-days="history"[^>]*aria-selected="true"/.test(html) && html.includes('let leaderboardDays = 60;')],
-  ['graph has daily snapshots covering the last 60 days', regularHistory.points.length === 61 && regularHistory.points[0].ts === now - 60 * day && regularHistory.points[60].ts === now],
-  ['historical rating uses games before the visible chart range', regularHistory.points[0].rating === 0],
-  ['latest graph rating equals the 60-day leaderboard rating', regularHistory.points[60].rating === periodRows(60).ratio],
-  ['historical eligibility is evaluated at the snapshot date', gapHistory.points[0].rating === 2],
-  ['graph leaves gaps when a player falls below ten games', gapHistory.points[45].rating === null && gapHistory.points[60].rating === 0],
-  ['players below ten games have no plotted rating', buildRatingHistory(games('Newcomer', 9, 1, 'Newcomer')).length === 0],
-  ['future results do not affect rating history', buildRatingHistory(games('Future', 10, -1, 'Future')).length === 0],
+  ['winner rating goes up', ord('Dan') > START],
+  ['last place rating goes down', ord('Tobby') < START],
+  ['tied players in a placements record receive equal updates in that game',
+    Math.abs(openSkillRatings(sample.slice(2)).get('Albie').mu - openSkillRatings(sample.slice(2)).get('BB').mu) < 1e-12],
+  ['legacy record: all non-winners tied for 2nd', gameRanks(sample[0]).join() === '1,2,2,2'
+    && firstGame.get('Albie').mu === firstGame.get('Tobby').mu],
+  ['placements give ranks with ties', gameRanks(sample[2]).join() === '1,2,2,3'],
+  ['rating is deterministic', openSkillOrdinal(openSkillRatings(sample.slice().reverse()).get('Dan')) === ord('Dan')],
+  ['every player with 1+ game is listed', rows.length === 4],
+  ['table sorted by rating, highest first', rows[0].name === 'Dan' && rows[3].name === 'Tobby'
+    && rows.every((r, i) => i === 0 || rows[i - 1].rating >= r.rating)],
+  ['TTV/MPR hidden under 100 turns', rows.every(r => r.ttvPerTurn === null && r.mpr === null) && albie.mpr === null],
+  ['TTV/turn and MPR from stats records at 100+ turns', dan.turns === 100 && dan.ttvPerTurn === 12 && dan.mpr === 2.5],
+  ['last five results oldest to newest', dan.last5.length === 5 && dan.last5.every(Boolean)],
+  ['history is the first and default tab', html.includes("let leaderboardView = 'history';") && /role="tablist"[^>]*>\s*<button[^>]*data-days="history"[^>]*aria-selected="true"/.test(html)],
+  ['graph has 61 daily points ending now', danSeries.points.length === 61 && danSeries.points[60].ts === now],
+  ['graph is null before a player\'s first game', danSeries.points[0].rating === null && danSeries.points[56].rating === null],
+  ['graph latest point equals all-history rating', Math.abs(danSeries.points[60].rating - ord('Dan')) < 1e-12],
+  ['graph day uses games up to that day only', Math.abs(danSeries.points[57].rating - openSkillOrdinal(firstGame.get('Dan'))) < 1e-12],
+  ['future games do not affect the graph', buildRatingHistory([{ ...sample[0], ts: now + day }]).length === 0],
   ['empty history produces no graph series', buildRatingHistory([]).length === 0],
+  ['period filter inclusive, excludes older and future', filterLeaderboardHistory([30 * day, 30 * day + 1, -1].map(a => ({ ts: now - a })), 30).length === 1],
 ];
 
 let failed = 0;
@@ -77,6 +78,5 @@ for (const [name, ok] of checks) {
   if (!ok) failed++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`);
 }
-
 console.log(failed ? `\n${failed} FAILURE(S)` : '\nALL PASS');
 process.exit(failed ? 1 : 0);

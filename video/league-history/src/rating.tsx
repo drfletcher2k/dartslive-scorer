@@ -7,88 +7,75 @@ const G = data.games;
 const N = G.length;
 const R = data.rating;
 const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
-const x2 = (v: number) => `${v.toFixed(2)}×`;
-const FRAC: Record<number, string> = { 1: '1', 2: '½', 3: '⅓', 4: '¼', 5: '⅕', 6: '⅙' };
+const x2 = (v: number) => v.toFixed(1);
 
 // ---------------------------------------------------------------- 3a. How the ranking works
-const ShareCard: React.FC<{ n: number; f: number; start: number }> = ({ n, f, start }) => {
-  const o = fadeIn(f, start);
-  const r = 46;
-  return (
-    <div style={{ opacity: o, transform: `translateY(${rise(f, start)}px)`, width: 300, padding: '22px 0 18px', borderRadius: 18, background: C.panel, border: `1px solid ${C.panelBorder}`, textAlign: 'center' }}>
-      <svg width={140} height={110}>
-        <circle cx={70} cy={55} r={r} fill="none" stroke={C.dim} strokeWidth={3} />
-        {Array.from({ length: n }, (_, k) => {
-          const a = -Math.PI / 2 + (k * 2 * Math.PI) / n;
-          const a2 = a + (2 * Math.PI) / n;
-          const large = n === 1 ? 1 : 0;
-          const d = n === 1
-            ? `M 70 ${55 - r} A ${r} ${r} 0 1 1 69.9 ${55 - r} Z`
-            : `M 70 55 L ${70 + r * Math.cos(a)} ${55 + r * Math.sin(a)} A ${r} ${r} 0 ${large} 1 ${70 + r * Math.cos(a2)} ${55 + r * Math.sin(a2)} Z`;
-          return <path key={k} d={d} fill={k === 0 ? C.gold : 'rgba(255,255,255,0.12)'} stroke={C.bg} strokeWidth={3} opacity={fadeIn(f, start + 6 + k * 3, 8)} />;
-        })}
-      </svg>
-      <div style={{ color: C.text, fontSize: 30, fontWeight: 700 }}>{n}-player game</div>
-      <div style={{ color: C.gold, fontSize: 40, fontWeight: 800, marginTop: 2 }}>{FRAC[n] ?? `1/${n}`} each</div>
-    </div>
-  );
-};
+const RuleCard: React.FC<{ f: number; start: number; big: string; label: string; sub: string; c: string }> = ({ f, start, big, label, sub, c }) => (
+  <div style={{ opacity: fadeIn(f, start), transform: `translateY(${rise(f, start)}px)`, width: 300, padding: '22px 18px 18px', borderRadius: 18, background: C.panel, border: `1px solid ${C.panelBorder}`, textAlign: 'center' }}>
+    <div style={{ color: c, fontSize: 64, fontWeight: 800, lineHeight: 1.1 }}>{big}</div>
+    <div style={{ color: C.text, fontSize: 28, fontWeight: 700, marginTop: 8 }}>{label}</div>
+    <div style={{ color: C.muted, fontSize: 24, fontWeight: 600, marginTop: 4 }}>{sub}</div>
+  </div>
+);
 
 export const ExplainScene: React.FC = () => {
   const f = useCurrentFrame();
   const len = S.explain[1] - S.explain[0];
-  const ex = R.ranking60[0];
+  const ex = R.season[0];
   const strike = interpolate(f, [26, 40], [0, 1], { ...clamp, easing: ease });
-  const scaleX = (v: number) => 360 + (v / 2) * 1200;
+  const top = Math.ceil(Math.max(...R.season.map((r) => r.rating)) / 5) * 5;
+  const scaleX = (v: number) => 360 + (v / top) * 1200;
   return (
     <AbsoluteFill style={{ opacity: sceneOpacity(f, len), fontFamily: FONT }}>
-      <Header f={f} kicker="How the ranking works" title="Weighted rating, not total wins" />
+      <Header f={f} kicker="How the ranking works" title="OpenSkill rating, not total wins" />
       {/* not total wins */}
       <div style={{ position: 'absolute', left: 120, top: 220, display: 'flex', alignItems: 'center', gap: 40, opacity: fadeIn(f, 10) }}>
         <div style={{ position: 'relative', color: C.muted, fontSize: 40, fontWeight: 800, letterSpacing: 2 }}>
           TOTAL WINS
           <div style={{ position: 'absolute', left: -6, top: '52%', height: 5, width: `${strike * 104}%`, background: C.red, borderRadius: 3 }} />
         </div>
-        <div style={{ color: C.text, fontSize: 40, fontWeight: 800, letterSpacing: 2, opacity: fadeIn(f, 42) }}>→ WINS COMPARED WITH A FAIR SHARE</div>
+        <div style={{ color: C.text, fontSize: 40, fontWeight: 800, letterSpacing: 2, opacity: fadeIn(f, 42) }}>→ WHO YOU FINISH AHEAD OF</div>
       </div>
-      {/* fair shares */}
+      {/* rules */}
       <div style={{ position: 'absolute', left: 120, top: 310, display: 'flex', gap: 36 }}>
-        {[2, 3, 4].map((n, k) => <ShareCard key={n} n={n} f={f} start={100 + k * 38} />)}
+        <RuleCard f={f} start={100} big="▲▲" label="Beat stronger players" sub="big gain" c={C.gold} />
+        <RuleCard f={f} start={138} big="▲" label="Beat weaker players" sub="small gain" c={C.text} />
+        <RuleCard f={f} start={176} big="▼▼" label="Lose to weaker players" sub="big drop" c={C.red} />
       </div>
       <div style={{ position: 'absolute', left: 1170, top: 330, width: 630, opacity: fadeIn(f, 200), color: C.muted, fontSize: 28, fontWeight: 600, lineHeight: 1.4 }}>
-        Each game hands every player a share of one expected win: 1 ÷ number of players.
+        Each game compares finishing order with what the ratings expected. Old games: winner 1st, everyone else tied 2nd.
       </div>
       {/* formula */}
       <div style={{ position: 'absolute', left: 120, top: 640, width: 1680, display: 'flex', gap: 30, alignItems: 'stretch' }}>
         <div style={{ opacity: fadeIn(f, 236), transform: `translateY(${rise(f, 236)}px)`, flex: 1, padding: '18px 26px', borderRadius: 16, background: C.panel, border: `1px solid ${C.panelBorder}` }}>
-          <div style={{ color: C.muted, fontSize: 22, fontWeight: 700, letterSpacing: 3 }}>EXPECTED WINS</div>
-          <div style={{ color: C.text, fontSize: 36, fontWeight: 800, marginTop: 6 }}>sum of your fair shares</div>
+          <div style={{ color: C.muted, fontSize: 22, fontWeight: 700, letterSpacing: 3 }}>SKILL μ · UNCERTAINTY σ</div>
+          <div style={{ color: C.text, fontSize: 36, fontWeight: 800, marginTop: 6 }}>start 25 · 8.3, σ shrinks</div>
         </div>
         <div style={{ opacity: fadeIn(f, 290), transform: `translateY(${rise(f, 290)}px)`, flex: 1, padding: '18px 26px', borderRadius: 16, background: 'rgba(245,197,66,0.10)', border: `2px solid ${C.gold}` }}>
           <div style={{ color: C.gold, fontSize: 22, fontWeight: 700, letterSpacing: 3 }}>RATING</div>
-          <div style={{ color: C.text, fontSize: 36, fontWeight: 800, marginTop: 6 }}>wins ÷ expected wins</div>
+          <div style={{ color: C.text, fontSize: 36, fontWeight: 800, marginTop: 6 }}>μ − 3 × σ</div>
         </div>
         <div style={{ opacity: fadeIn(f, 326), transform: `translateY(${rise(f, 326)}px)`, flex: 1.25, padding: '18px 26px', borderRadius: 16, background: C.panel, border: `2px solid ${color(ex.name)}` }}>
-          <div style={{ color: C.muted, fontSize: 22, fontWeight: 700, letterSpacing: 3 }}>{ex.name.toUpperCase()} · LAST {R.windowDays} DAYS</div>
+          <div style={{ color: C.muted, fontSize: 22, fontWeight: 700, letterSpacing: 3 }}>{ex.name.toUpperCase()} · FULL SEASON</div>
           <div style={{ color: C.text, fontSize: 36, fontWeight: 800, marginTop: 6, ...num }}>
-            {ex.wins} ÷ {ex.expected.toFixed(1)} = <span style={{ color: color(ex.name) }}>{x2(ex.rating)}</span>
+            {ex.mu.toFixed(1)} − 3 × {ex.sigma.toFixed(1)} = <span style={{ color: color(ex.name) }}>{x2(ex.rating)}</span>
           </div>
         </div>
       </div>
-      {/* scale: 1.0 = even */}
+      {/* scale: 0 = new player */}
       <svg width={1920} height={1080} style={{ position: 'absolute', opacity: fadeIn(f, 372) }}>
-        <line x1={scaleX(0)} x2={scaleX(2)} y1={858} y2={858} stroke={C.dim} strokeWidth={4} />
-        {[0, 0.5, 1, 1.5, 2].map((v) => (
+        <line x1={scaleX(0)} x2={scaleX(top)} y1={858} y2={858} stroke={C.dim} strokeWidth={4} />
+        {Array.from({ length: top / 5 + 1 }, (_, k) => k * 5).map((v) => (
           <g key={v}>
-            <line x1={scaleX(v)} x2={scaleX(v)} y1={848} y2={868} stroke={v === 1 ? C.gold : C.dim} strokeWidth={v === 1 ? 4 : 2} />
-            <text x={scaleX(v)} y={900} fill={v === 1 ? C.gold : C.muted} fontSize={24} fontWeight={v === 1 ? 800 : 600} textAnchor="middle">{v.toFixed(1)}×{v === 1 ? ' even' : ''}</text>
+            <line x1={scaleX(v)} x2={scaleX(v)} y1={848} y2={868} stroke={v === 0 ? C.gold : C.dim} strokeWidth={v === 0 ? 4 : 2} />
+            <text x={scaleX(v)} y={900} fill={v === 0 ? C.gold : C.muted} fontSize={24} fontWeight={v === 0 ? 800 : 600} textAnchor="middle">{v}{v === 0 ? ' new player' : ''}</text>
           </g>
         ))}
-        <text x={scaleX(0) - 20} y={866} fill={C.muted} fontSize={22} textAnchor="end">fewer than your share</text>
-        <text x={scaleX(2) + 20} y={866} fill={C.muted} fontSize={22}>more than your share</text>
+        <text x={scaleX(0) - 20} y={866} fill={C.muted} fontSize={22} textAnchor="end">unproven</text>
+        <text x={scaleX(top) + 20} y={866} fill={C.muted} fontSize={22}>proven skill</text>
       </svg>
       <div style={{ position: 'absolute', left: 1170, top: 450, width: 630, color: C.text, fontSize: 26, fontWeight: 700, lineHeight: 1.4, opacity: fadeIn(f, 236) }}>
-        To be ranked: {R.minGames}+ games in the last {R.windowDays} days. Ties go to more wins.
+        Ranked from your first game. One lucky win can't top the table. Ties go to more wins.
       </div>
     </AbsoluteFill>
   );
@@ -107,8 +94,9 @@ export const ratingPos = (f: number) => {
   return Math.min(N - 1, i + (t - cumW[i]) / (cumW[i + 1] - cumW[i] || 1));
 };
 const everRanked = [...new Set(R.series.flatMap((r) => Object.keys(r)))];
-const order = [...R.ranking60.map((r) => r.name), ...everRanked.filter((n) => !R.ranking60.some((r) => r.name === n))];
-const top3 = R.ranking60.slice(0, 3).map((r) => r.name);
+const order = [...R.season.map((r) => r.name), ...everRanked.filter((n) => !R.season.some((r) => r.name === n))];
+const top3 = R.season.slice(0, 3).map((r) => r.name);
+const SIDEBAR = 8;
 
 export const RatingScene: React.FC = () => {
   const f = useCurrentFrame();
@@ -116,9 +104,10 @@ export const RatingScene: React.FC = () => {
   const pos = ratingPos(f);
   const g = Math.floor(pos);
   const L = 150, Rx = 1250, T = 240, B = 860;
-  const yMax = Math.ceil(R.max * 2) / 2;
+  const yMax = Math.ceil(R.max / 5) * 5;
+  const yMin = Math.min(0, Math.floor(R.min / 5) * 5);
   const x = (i: number) => L + (i / (N - 1)) * (Rx - L);
-  const y = (v: number) => B - (v / yMax) * (B - T);
+  const y = (v: number) => B - ((v - yMin) / (yMax - yMin)) * (B - T);
   const ticks = monthTicks(G.map((_, i) => i), (i) => G[i].ts, x);
   const val = (name: string, i: number) => R.series[i][name] ?? null;
   const callFrames = useMemo(() => R.leaders.map((l) => { let fr = 0; while (fr < len && ratingPos(fr) < l.i) fr++; return fr; }), [len]);
@@ -146,26 +135,27 @@ export const RatingScene: React.FC = () => {
   const labels = top3.filter((n) => val(n, g) !== null).map((n) => ({ name: n, v: val(n, g) as number, y: y(val(n, g) as number) })).sort((a, b) => a.y - b.y);
   for (let k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 36) labels[k].y = labels[k - 1].y + 36;
   const rankedNow = Object.keys(R.series[g]).length;
+  const board = order.filter((n) => val(n, g) !== null).sort((a, b) => (val(b, g) as number) - (val(a, g) as number)).slice(0, SIDEBAR);
 
   return (
     <AbsoluteFill style={{ opacity: sceneOpacity(f, len), fontFamily: FONT }}>
-      <Header f={f} kicker={`Weighted rating · rolling ${R.windowDays} days`} title="The ranking, game by game" />
+      <Header f={f} kicker="OpenSkill rating · all games so far" title="The ranking, game by game" />
       <DateBadge date={G[g].date} sub={`Game ${g + 1} of ${N}`} />
       <svg width={1920} height={1080} style={{ position: 'absolute' }}>
-        {Array.from({ length: yMax * 2 + 1 }, (_, k) => k / 2).map((v) => (
+        {Array.from({ length: (yMax - yMin) / 5 + 1 }, (_, k) => yMin + k * 5).map((v) => (
           <g key={v}>
-            <line x1={L} x2={Rx} y1={y(v)} y2={y(v)} stroke={v === 1 ? C.gold : C.grid} strokeWidth={v === 1 ? 2 : 1} strokeDasharray={v === 1 ? '10 8' : undefined} />
-            <text x={L - 16} y={y(v) + 8} fill={v === 1 ? C.gold : C.muted} fontSize={22} textAnchor="end" fontWeight={v === 1 ? 800 : 400}>{v.toFixed(1)}×</text>
+            <line x1={L} x2={Rx} y1={y(v)} y2={y(v)} stroke={v === 0 ? C.gold : C.grid} strokeWidth={v === 0 ? 2 : 1} strokeDasharray={v === 0 ? '10 8' : undefined} />
+            <text x={L - 16} y={y(v) + 8} fill={v === 0 ? C.gold : C.muted} fontSize={22} textAnchor="end" fontWeight={v === 0 ? 800 : 400}>{v}</text>
           </g>
         ))}
-        <text x={L + 10} y={y(1) + 28} fill={C.gold} fontSize={20} fontWeight={700}>1.0× = fair share of wins</text>
+        <text x={L + 10} y={y(0) - 12} fill={C.gold} fontSize={20} fontWeight={700}>0 = new player</text>
         {ticks.map((t) => (
           <g key={t.label}>
             <line x1={x(t.at)} x2={x(t.at)} y1={B} y2={B + 10} stroke={C.muted} />
             <text x={x(t.at) + 4} y={B + 36} fill={C.muted} fontSize={22}>{t.label}</text>
           </g>
         ))}
-        <text x={L} y={B + 70} fill={C.dim} fontSize={20}>Rating after each game over the previous {R.windowDays} days; a line starts once a player has {R.minGames}+ games in that window and breaks when they drop below.</text>
+        <text x={L} y={B + 70} fill={C.dim} fontSize={20}>Rating after each game, from every league game so far; a line starts at a player's first game.</text>
         {[...order].reverse().map((n) => (
           <path key={n} d={path(n)} fill="none" stroke={color(n)} strokeWidth={top3.includes(n) ? 5 : 3} strokeOpacity={top3.includes(n) ? 1 : 0.75} strokeLinejoin="round" />
         ))}
@@ -186,8 +176,8 @@ export const RatingScene: React.FC = () => {
         ))}
       </svg>
       <div style={{ position: 'absolute', left: 1490, top: 232, width: 320 }}>
-        <div style={{ color: C.muted, fontSize: 20, fontWeight: 700, letterSpacing: 3, marginBottom: 6 }}>{R.windowDays}-DAY RATING</div>
-        {order.map((n) => {
+        <div style={{ color: C.muted, fontSize: 20, fontWeight: 700, letterSpacing: 3, marginBottom: 6 }}>RATING · TOP {SIDEBAR}</div>
+        {board.map((n) => {
           const v = val(n, g);
           const won = G[g].winner === n;
           return (
@@ -199,7 +189,7 @@ export const RatingScene: React.FC = () => {
           );
         })}
         <div style={{ color: C.muted, fontSize: 20, fontWeight: 600, marginTop: 10, lineHeight: 1.35 }}>
-          {rankedNow} ranked now · – = under {R.minGames} games in the window
+          {rankedNow} players rated so far
         </div>
         <div style={{ marginTop: 18 }}>
           {callouts.map((c, k) => {

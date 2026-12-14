@@ -21,37 +21,37 @@
     "id": 3,
     "file": "narration/line-3.wav",
     "start": 12.4,
-    "end": 19.014,
-    "rate": 2,
-    "spoken": "Our ranking is not total wins. Every game gives each player a fair share: one half with two players, one quarter with four.",
-    "caption": "Our ranking is not total wins. Every game gives each player a fair share: ½ with two players, ¼ with four."
+    "end": 18.389,
+    "rate": 0,
+    "spoken": "Our ranking is not total wins. It rates who you finish ahead of, and how strong they were.",
+    "caption": "Our ranking is not total wins. It rates who you finish ahead of, and how strong they were."
   },
   {
     "id": 4,
     "file": "narration/line-4.wav",
     "start": 19.8,
-    "end": 26.753,
+    "end": 26.602,
     "rate": 1,
-    "spoken": "Add up those shares to get expected wins. Your rating is wins divided by expected wins. One point oh is even.",
-    "caption": "Add up those shares to get expected wins. Your rating is wins ÷ expected wins. 1.0× is even."
+    "spoken": "Everyone starts at zero. Beat strong players to climb fast. The more you play, the more it trusts you.",
+    "caption": "Everyone starts at zero. Beat strong players to climb fast. The more you play, the more it trusts you."
   },
   {
     "id": 5,
     "file": "narration/line-5.wav",
     "start": 27.4,
-    "end": 32.396,
+    "end": 32.436,
     "rate": 1,
-    "spoken": "Here is the rolling sixty-day rating, game by game. Watch the lead change hands.",
-    "caption": "Here is the rolling 60-day rating, game by game. Watch the lead change hands."
+    "spoken": "Here is the rating after every game, all season long. Watch the lead change hands.",
+    "caption": "Here is the rating after every game, all season long. Watch the lead change hands."
   },
   {
     "id": 6,
     "file": "narration/line-6.wav",
     "start": 39.2,
-    "end": 44.559,
+    "end": 44.706,
     "rate": 2,
-    "spoken": "At the latest result: Dan one point two six, Tobby one point two one, Edwards one point one two.",
-    "caption": "At the latest result: Dan 1.26×, Tobby 1.21×, Edwards 1.12×."
+    "spoken": "At the latest result: Tobby twenty-one point eight, Dan twenty point four, Albie seventeen point six.",
+    "caption": "At the latest result: Tobby 21.8, Dan 20.4, Albie 17.6."
   },
   {
     "id": 7,

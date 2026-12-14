@@ -56,8 +56,8 @@ function roundsLine() {
 }
 
 // slot = [start seconds, latest end seconds]
-const r60 = data.rating.ranking60;
-const ratingWords = (v) => words(+v.toFixed(2));
+const rSeason = data.rating.season;
+const ratingWords = (v) => words(+v.toFixed(1));
 const lines = [
   { slot: [0.4, 5.1],
     spoken: `Every game leaves a mark. Our recorded story starts in ${month(g0.ts)}, ${yearWords(year(g0.ts))}.`,
@@ -66,17 +66,17 @@ const lines = [
     spoken: 'Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.',
     caption: 'Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.' },
   { slot: [12.4, 19.6],
-    spoken: 'Our ranking is not total wins. Every game gives each player a fair share: one half with two players, one quarter with four.',
-    caption: 'Our ranking is not total wins. Every game gives each player a fair share: ½ with two players, ¼ with four.' },
+    spoken: 'Our ranking is not total wins. It rates who you finish ahead of, and how strong they were.',
+    caption: 'Our ranking is not total wins. It rates who you finish ahead of, and how strong they were.' },
   { slot: [19.8, 26.8],
-    spoken: 'Add up those shares to get expected wins. Your rating is wins divided by expected wins. One point oh is even.',
-    caption: 'Add up those shares to get expected wins. Your rating is wins ÷ expected wins. 1.0× is even.' },
+    spoken: 'Everyone starts at zero. Beat strong players to climb fast. The more you play, the more it trusts you.',
+    caption: 'Everyone starts at zero. Beat strong players to climb fast. The more you play, the more it trusts you.' },
   { slot: [27.4, 33.0],
-    spoken: `Here is the rolling ${words(data.rating.windowDays)}-day rating, game by game. Watch the lead change hands.`,
-    caption: `Here is the rolling ${data.rating.windowDays}-day rating, game by game. Watch the lead change hands.` },
+    spoken: 'Here is the rating after every game, all season long. Watch the lead change hands.',
+    caption: 'Here is the rating after every game, all season long. Watch the lead change hands.' },
   { slot: [39.2, 44.8],
-    spoken: `At the latest result: ${r60.slice(0, 3).map((p) => `${p.name} ${ratingWords(p.rating)}`).join(', ')}.`,
-    caption: `At the latest result: ${r60.slice(0, 3).map((p) => `${p.name} ${p.rating.toFixed(2)}×`).join(', ')}.` },
+    spoken: `At the latest result: ${rSeason.slice(0, 3).map((p) => `${p.name} ${ratingWords(p.rating)}`).join(', ')}.`,
+    caption: `At the latest result: ${rSeason.slice(0, 3).map((p) => `${p.name} ${p.rating.toFixed(1)}`).join(', ')}.` },
   { slot: [45.6, 55.6], ...roundsLine() },
   { slot: [56.6, 65.8],
     spoken: `Once marks per round are tracked, another race begins. ${mt.holders.join(' and ')} reaches ${words(mt.v)}. ${second.name} hits ${words(second.v)} in that same game.`,

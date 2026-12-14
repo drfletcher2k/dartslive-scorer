@@ -28,6 +28,8 @@ const games = all
     players: g.players.map(disp),
     winner: disp(g.winner),
     rounds: Number.isFinite(g.rounds) ? g.rounds : null,
+    ...(Array.isArray(g.placements) ? { placements: g.placements.map((e) => (Array.isArray(e) ? e.map(disp) : disp(e))) } : {}),
+    ...(g.stats ? { stats: Object.fromEntries(Object.entries(g.stats).map(([k, v]) => [disp(k), v])) } : {}),
     mpr: g.mpr ? Object.fromEntries(Object.entries(g.mpr).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [disp(k), v])) : null,
   }));
 
@@ -101,36 +103,44 @@ for (const g of games) {
 const maxRun = Math.max(...runs.map((r) => r.len));
 const streaks = runs.filter((r) => r.len === maxRun).map((r) => ({ ...r, endDate: dateLong(games[r.end].ts), startDate: dateLong(games[r.start].ts) }));
 
-// ---------- Weighted ranking, same rules as index.html computeLeaderboard() ----------
-// rating = wins / expected wins, expected = sum of 1/fieldSize; ranked with 10+ games in the
-// window (and, all-time, a game within 90 days); ties broken by wins.
+// ---------- OpenSkill ranking: the app's own code, loaded from index.html (read-only) ----------
+// Rating = OpenSkill ordinal (mu - 3 sigma) from finishing order; old games: winner 1st, rest tied 2nd.
+// The 60-day ranking rates only games in that window (the app's 60-day tab); the race and the full
+// season use every league game up to each point (the app's history chart).
 const DAY = 24 * 60 * 60 * 1000;
-function leaderboard(list, now) {
-  const m = {};
-  for (const g of list) for (const n of g.players) {
-    m[n] ??= { name: n, games: 0, recent: 0, wins: 0, expected: 0 };
-    m[n].games++;
-    if (g.ts >= now - 90 * DAY) m[n].recent++;
-    m[n].expected += 1 / g.players.length;
-    if (n === g.winner) m[n].wins++;
-  }
-  return Object.values(m)
-    .filter((p) => p.games >= 10 && p.recent > 0)
-    .map((p) => ({ name: p.name, games: p.games, wins: p.wins, expected: +p.expected.toFixed(4), rating: p.expected > 0 ? p.wins / p.expected : 0 }))
-    .sort((a, b) => b.rating - a.rating || b.wins - a.wins);
-}
-const window60 = (now) => games.filter((g) => g.ts >= now - 60 * DAY && g.ts <= now);
-// Rolling 60-day rating after every game (null = not ranked at that point).
-const ratings = games.map((g) => Object.fromEntries(leaderboard(window60(g.ts), g.ts).map((p) => [p.name, +p.rating.toFixed(4)])));
+const html = readFileSync(path.resolve(here, '../../../index.html'), 'utf8');
+const block = (re) => { const m = html.match(re); if (!m) throw new Error(`index.html: missing ${re}`); return m[0]; };
+const app = new Function([
+  block(/\/\/ --- OpenSkill \(Plackett-Luce\)[\s\S]*?\/\/ --- end OpenSkill[^\n]*/),
+  block(/const LB_MIN_STAT_TURNS = \d+;/),
+  block(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/),
+  block(/function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}/),
+  'return { openSkillRatings, openSkillOrdinal, filterLeaderboardHistory, computeLeaderboard };',
+].join('\n'))();
+const round1 = (v) => Math.round(v * 10) / 10;
+const ranking = (list) => {
+  const os = app.openSkillRatings(list);
+  return app.computeLeaderboard(list).map((p, k) => ({
+    rank: k + 1, name: p.name, games: p.games, wins: p.wins, rating: round1(p.rating),
+    mu: round1(os.get(p.name).mu), sigma: round1(os.get(p.name).sigma),
+  }));
+};
+// Rating after every game, from all league games so far (every player who has played).
+// onGame runs before each game, so a trailing empty entry captures the state after the last one.
+const snaps = [];
+app.openSkillRatings([...games, { ts: Infinity, players: [] }], (ts, r) =>
+  snaps.push(Object.fromEntries([...r].map(([n, v]) => [n, +app.openSkillOrdinal(v).toFixed(4)]))));
+const ratings = snaps.slice(1);
 const ratingLeaders = [];
 let rl = null;
-games.forEach((g) => {
-  const top = leaderboard(window60(g.ts), g.ts)[0];
-  if (top && top.name !== rl) { ratingLeaders.push({ i: g.i, date: dateLong(g.ts), short: dateShort(g.ts), leader: top.name, rating: +top.rating.toFixed(2) }); rl = top.name; }
+ratings.forEach((r, i) => {
+  const max = Math.max(...Object.values(r));
+  const top = Object.keys(r).filter((n) => r[n] === max);
+  if (top.length === 1 && top[0] !== rl) { ratingLeaders.push({ i, date: dateLong(games[i].ts), short: dateShort(games[i].ts), leader: top[0], rating: round1(max) }); rl = top[0]; }
 });
 const lastTs = games[games.length - 1].ts;
-const ranking60 = leaderboard(window60(lastTs), lastTs).map((p, k) => ({ rank: k + 1, ...p, rating: +p.rating.toFixed(2) }));
-const rankingSeason = leaderboard(games, lastTs).map((p, k) => ({ rank: k + 1, ...p, rating: +p.rating.toFixed(2) }));
+const ranking60 = ranking(app.filterLeaderboardHistory(games, 60, lastTs));
+const rankingSeason = ranking(games);
 const sizes = [...new Set(games.map((g) => g.players.length))].sort((a, b) => a - b);
 
 const playerList = Object.values(players).sort((a, b) => b.wins - a.wins || b.apps - a.apps || a.name.localeCompare(b.name));
@@ -164,13 +174,14 @@ const data = {
   streak: { len: maxRun, runs: streaks },
   rating: {
     windowDays: 60,
-    minGames: 10,
+    minGames: 1,
     fieldSizes: sizes,
     series: ratings,
     leaders: ratingLeaders,
     ranking60,
     season: rankingSeason,
     max: Math.max(...ratings.flatMap((r) => Object.values(r))),
+    min: Math.min(...ratings.flatMap((r) => Object.values(r))),
   },
 };
 
@@ -183,7 +194,7 @@ console.log(`mpr games=${t.mprGames} missing=${t.mprMissingGames} start=${t.mprS
 console.log('mpr record progression:', mprRecords.map((r) => `${r.holders.join('+')} ${r.v} ${r.short}`).join(' > '));
 console.log('streak', maxRun, streaks.map((s) => `${s.name} ${s.startDate}..${s.endDate}`).join('; '));
 console.log('lead changes:', leadChanges.map((l) => `${l.leader}@${l.date}`).join(', '));
-console.log('60-day ranking:', ranking60.map((p) => `${p.rank}. ${p.name} ${p.rating} (${p.wins}/${p.expected.toFixed(1)}, ${p.games} g)`).join('; '));
+console.log('60-day ranking:', ranking60.map((p) => `${p.rank}. ${p.name} ${p.rating} (${p.wins}-${p.games})`).join('; '));
 console.log('season ranking:', rankingSeason.map((p) => `${p.rank}. ${p.name} ${p.rating}`).join('; '));
 console.log('rating leaders:', ratingLeaders.length, ratingLeaders.slice(0, 3).map((l) => `${l.leader}@${l.date}`).join(', '), 'field sizes', sizes.join(','));
 console.log('sha256', sha256);

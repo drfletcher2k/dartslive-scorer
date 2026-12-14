@@ -31,9 +31,10 @@ export type Data = {
     ranking60: RankRow[];
     season: RankRow[];
     max: number;
+    min: number;
   };
 };
-export type RankRow = { rank: number; name: string; games: number; wins: number; expected: number; rating: number };
+export type RankRow = { rank: number; name: string; games: number; wins: number; rating: number; mu: number; sigma: number };
 export const data = raw as unknown as Data;
 export type NarrationLine = { id: number; file: string; start: number; end: number; caption: string };
 export const narration = narrationRaw as NarrationLine[];

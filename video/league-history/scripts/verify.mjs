@@ -69,24 +69,31 @@ check(best === 7 && d.streak.runs.every((r) => r.name === 'Dan'), `longest run $
 check(people.size === 18 && d.players.length === 18 && !people.has('Maddox'), `players ${people.size} (Maddox excluded)`);
 check(games.filter((g) => g.mpr).length === 115, `MPR games ${games.filter((g) => g.mpr).length}; missing ${games.filter((g) => !g.mpr).length}`);
 
-// 3b. Weighted ranking, using the app's own leaderboard functions from index.html (read-only).
+// 3b. OpenSkill ranking, using the app's own leaderboard code from index.html (read-only).
 const html = readFileSync(path.resolve(root, '../../index.html'), 'utf8');
-const fnSrc = (name) => html.match(new RegExp(`function ${name}\\([\\s\\S]*?\\r?\\n\\}`))[0];
-const app = new Function(`${fnSrc('filterLeaderboardHistory')}\n${fnSrc('computeLeaderboard')}\nreturn { filterLeaderboardHistory, computeLeaderboard };`)();
+const src = (re) => html.match(re)[0];
+const app = new Function([
+  src(/\/\/ --- OpenSkill \(Plackett-Luce\)[\s\S]*?\/\/ --- end OpenSkill[^\n]*/),
+  src(/const LB_MIN_STAT_TURNS = \d+;/),
+  src(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/),
+  src(/function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}/),
+  'return { openSkillRatings, openSkillOrdinal, filterLeaderboardHistory, computeLeaderboard };',
+].join('\n'))();
 const appGames = games.map((g) => ({ ...g, players: g.players.map(name), winner: name(g.winner) }));
 const nowTs = appGames.at(-1).ts;
-const app60 = app.computeLeaderboard(app.filterLeaderboardHistory(appGames, 60, nowTs), nowTs);
-const appSeason = app.computeLeaderboard(appGames, nowTs);
-const same = (a, b) => a.length === b.length && a.every((r, k) => r.name === b[k].name && Math.abs(r.ratio - b[k].rating) < 0.005);
-check(same(app60, d.rating.ranking60), `60-day ranking matches app: ${app60.map((r) => `${r.name} ${r.ratio.toFixed(2)}`).join(', ')}`);
-check(same(appSeason, d.rating.season), `season ranking matches app: ${appSeason.slice(0, 3).map((r) => `${r.name} ${r.ratio.toFixed(2)}`).join(', ')}`);
-let seriesOk = true;
+const app60 = app.computeLeaderboard(app.filterLeaderboardHistory(appGames, 60, nowTs));
+const appSeason = app.computeLeaderboard(appGames);
+const same = (a, b) => a.length === b.length && a.every((r, k) => r.name === b[k].name && Math.abs(r.rating - b[k].rating) <= 0.05);
+check(same(app60, d.rating.ranking60), `60-day ranking matches app: ${app60.slice(0, 3).map((r) => `${r.name} ${r.rating.toFixed(1)}`).join(', ')}`);
+check(same(appSeason, d.rating.season), `season ranking matches app: ${appSeason.slice(0, 3).map((r) => `${r.name} ${r.rating.toFixed(1)}`).join(', ')}`);
+let seriesOk = d.rating.series.length === appGames.length;
 appGames.forEach((g, i) => {
-  const rows = app.computeLeaderboard(app.filterLeaderboardHistory(appGames, 60, g.ts), g.ts);
-  const mine = d.rating.series[i];
-  if (rows.length !== Object.keys(mine).length || rows.some((r) => Math.abs(r.ratio - mine[r.name]) > 1e-3)) seriesOk = false;
+  const r = app.openSkillRatings(appGames.slice(0, i + 1));
+  const mine = d.rating.series[i] || {};
+  if (r.size !== Object.keys(mine).length || [...r].some(([n, v]) => Math.abs(app.openSkillOrdinal(v) - mine[n]) > 1e-3)) seriesOk = false;
 });
-check(seriesOk, 'rolling 60-day rating after every game matches app');
+check(seriesOk, 'rating after every game matches app');
+check(Math.abs(d.rating.series.at(-1)[d.rating.season[0].name] - d.rating.season[0].rating) <= 0.05, 'race ends on the full-season rating');
 
 // 4. Representative frames for visual review.
 const frames = { title: 3.3, people: 9, explain: 26.3, rating_mid: 33.7, rating_final: 43.5, rounds: 53, mpr: 65, milestones: 72.5, grid_start: 74.05, grid_end: 78.95 };

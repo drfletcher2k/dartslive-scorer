@@ -7,20 +7,20 @@ Every game leaves a mark. Our recorded story starts in May 2026.
 Then the names keep coming. New rivals. Familiar faces. Everyone becomes part of the story.
 
 3
-00:00:12,400 --> 00:00:19,414
-Our ranking is not total wins. Every game gives each player a fair share: ½ with two players, ¼ with four.
+00:00:12,400 --> 00:00:18,789
+Our ranking is not total wins. It rates who you finish ahead of, and how strong they were.
 
 4
-00:00:19,800 --> 00:00:27,153
-Add up those shares to get expected wins. Your rating is wins ÷ expected wins. 1.0× is even.
+00:00:19,800 --> 00:00:27,002
+Everyone starts at zero. Beat strong players to climb fast. The more you play, the more it trusts you.
 
 5
-00:00:27,400 --> 00:00:32,796
-Here is the rolling 60-day rating, game by game. Watch the lead change hands.
+00:00:27,400 --> 00:00:32,836
+Here is the rating after every game, all season long. Watch the lead change hands.
 
 6
-00:00:39,200 --> 00:00:44,959
-At the latest result: Dan 1.26×, Tobby 1.21×, Edwards 1.12×.
+00:00:39,200 --> 00:00:45,106
+At the latest result: Tobby 21.8, Dan 20.4, Albie 17.6.
 
 7
 00:00:45,600 --> 00:00:54,350
