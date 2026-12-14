@@ -91,6 +91,69 @@ app.post('/api/led', (req, res) => {
     .finally(() => clearTimeout(timeout));
 });
 
+// Duck the main floor music while an announcer clip plays. The clips play in the
+// browser, so the scorer tells us when one starts and ends; we lower the HA
+// player's volume only if it is playing, then put the exact level back.
+const DUCK_PLAYER   = process.env.HA_DUCK_PLAYER || 'media_player.main_floor_player_sp';
+const DUCK_FACTOR   = Number(process.env.HA_DUCK_FACTOR) || 0.25;
+const DUCK_HOLD_MS  = 600;   // keeps volume down across back-to-back clips
+const DUCK_MAX_MS   = 8000;  // safety net if the "off" call never arrives
+let duckOriginal = null;     // volume to restore, null when not ducked
+let duckTimer = null;
+let duckBusy = Promise.resolve();
+
+function haFetch(path, options = {}) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3000);
+  return fetch(`${HA_BASE_URL}${path}`, {
+    ...options,
+    headers: { 'Authorization': `Bearer ${HA_TOKEN}`, 'Content-Type': 'application/json' },
+    signal: controller.signal,
+  }).finally(() => clearTimeout(timeout));
+}
+
+function setDuckVolume(level) {
+  return haFetch('/api/services/media_player/volume_set', {
+    method: 'POST',
+    body: JSON.stringify({ entity_id: DUCK_PLAYER, volume_level: level }),
+  });
+}
+
+function duckDown() {
+  clearTimeout(duckTimer);
+  duckTimer = setTimeout(duckUp, DUCK_MAX_MS);
+  if (duckOriginal !== null) return Promise.resolve();
+  return haFetch(`/api/states/${DUCK_PLAYER}`)
+    .then(r => r.json())
+    .then(s => {
+      const level = s && s.attributes && s.attributes.volume_level;
+      if (s.state !== 'playing' || typeof level !== 'number') return;
+      duckOriginal = level;
+      return setDuckVolume(Math.max(0, level * DUCK_FACTOR));
+    });
+}
+
+function duckUp() {
+  clearTimeout(duckTimer);
+  duckTimer = null;
+  if (duckOriginal === null) return Promise.resolve();
+  const level = duckOriginal;
+  duckOriginal = null;
+  return setDuckVolume(level);
+}
+
+app.post('/api/duck', (req, res) => {
+  res.json({ ok: true });
+  if (!HA_BASE_URL || !HA_TOKEN) return;
+  if (req.body && req.body.on) {
+    duckBusy = duckBusy.then(duckDown);
+  } else {
+    clearTimeout(duckTimer);
+    duckTimer = setTimeout(() => { duckBusy = duckBusy.then(duckUp); }, DUCK_HOLD_MS);
+  }
+  duckBusy = duckBusy.catch(e => console.error('HA duck call failed:', e.message));
+});
+
 // ---------------------------------------------------------------------------
 // Live overlay feed — the scoring client mirrors its current game state here
 // and OBS (or any spectator) subscribes over SSE. Memory only, never persisted.
