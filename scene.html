@@ -16,6 +16,11 @@
   #column { left: 0;      top: 0;   width: 480px;  height: 1080px; }
   #board  { left: 480px;  top: 0;   width: 1440px; height: 1080px; }
   #clock  { left: 1510px; top: 925px; width: 400px; height: 150px; }
+  /* Cricket: overlay.html fills the stage with the player table on the right and
+     leaves a gap for the dartboard top left and the clock top right. */
+  #stage.wide #column { width: 1920px; }
+  #stage.wide #board  { left: 17px;   top: 112px; width: 640px; height: 562px; }
+  #stage.wide #clock  { left: 1610px; top: 8px;   width: 300px; height: 84px; }
   /* Hit flash relayed from overlay.html: pulse count = marks, long = bull */
   #hit-flash { position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0; background: var(--pc, #fff); }
   #hit-flash.show { animation: hit-flash var(--hf-dur, 340ms) ease-out var(--hf-n, 1); }
@@ -49,8 +54,8 @@
 </head>
 <body>
 <div id="stage">
-  <iframe id="column" src="overlay.html" title="Scoreboard"></iframe>
-  <iframe id="board"  src="dartboard-overlay.html?sse=api/overlay/stream" title="Dartboard"></iframe>
+  <iframe id="column" src="overlay.html?scene=1" title="Scoreboard"></iframe>
+  <iframe id="board"  src="dartboard-overlay.html?sse=api/overlay/stream&amp;scene=1" title="Dartboard"></iframe>
   <iframe id="clock"  src="clock.html" title="Clock"></iframe>
 </div>
 <script>
@@ -85,6 +90,7 @@ function showWin(name) {
 addEventListener('message', e => {
   const f = e.data;
   if (e.origin !== location.origin || e.source !== column.contentWindow || !f) return;
+  if (f.type === 'layout') { stage.classList.toggle('wide', !!f.wide); return; }
   if (f.type === 'win') { showWin(f.name); return; }
   if (f.type !== 'hit-flash') return;
   flash.classList.remove('show', 'dead', 'long');

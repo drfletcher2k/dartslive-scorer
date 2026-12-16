@@ -548,3 +548,9 @@ The live Home Assistant winner script sends clip ID bestaround to the Kitchen PC
 
 - Owner confirmed league play started May 2026. Updated the video script to exclude the two 2025 results: 170 included games, Tobby 54 wins, 18 display identities; first included game is Jack vs Boo Piece on May 22, 2026. Removed the false year-long gap and Maddox, whose only saved appearances are excluded.
 - Protected data/history.json remains unchanged pending owner decision to remove or redate the two entries. Rechecked timing, counts, records, roster and raw snapshot hash.
+
+## 2026-12-15 - Chalk Cricket layout (Claude)
+- Boardside: updateCricketGrid() renders one row per player; type scales by container units, --rows (player count) and --fit (name length). Side panel cut from 40% to 21%, control buttons enlarged.
+- Scene: scene.html loads overlay.html?scene=1. For Cricket the overlay adds html.wide and posts {type:'layout', wide} to the scene, which resizes the column, board and clock frames. Without scene=1 the 480x1080 column is unchanged.
+- cricketLeader() and the chalk strokes are duplicated in index.html and overlay.html; keep them in step.
+- Verified in headless Chrome against an isolated mock server: 4 and 8 players, 1920x1080 and 1366x768, undo, hit callout, record banner, win, and revert to the old layout for 01.

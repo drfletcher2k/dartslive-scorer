@@ -6,6 +6,7 @@
 - Baseball supports nine innings, equal turns, extra innings, BLE/manual input, undo, save/resume and spectator view.
 - Cricket dart chips show the mark after each hit and Cutthroat point recipients on the scorer, turn summary, and OBS column overlay.
 - Win: 10 s rainbow screen with "<name> IS THE BEST AROUND" on scorer (tap skips) and bar scene, then the usual win screens.
+- Cricket/Cutthroat layout is player rows x number columns in white chalk (Caveat Brush) with coloured names and a Leader tag (most closed, then best points; hidden on ties), on the boardside and in scene.html. 01, Baseball and the standalone OBS routes keep the old layout.
 - Between-turn Cricket chips use dart | chalk mark | points columns; new mark strokes draw on like chalk.
 - Cricket hits pulse the full screen in the thrower's colour on the scorer and the bar scene: 1/2/3 blinks = single/double/triple, long blinks = bull, dark dim = dead dart.
 - Cutthroat announcer: 21 clips in audio/ (see RUNBOOK) are served live; announcer.js matches levels at playback. All screens have a persisted Sound/Mute button.
@@ -17,6 +18,7 @@
 - (none)
 
 ## Next
+- Check the chalk layout on the boardside laptop and darts-view TV in a real game (reload both pages).
 - Listen to the announcer on the boardside laptop during a real Cutthroat game (reload the page, tap once).
 - Play a real Baseball game to confirm physical BLE board behavior end to end.
 - Confirm darts-view on TV, Cricket record-chance banner and hit-flash readability from the board during a real game.

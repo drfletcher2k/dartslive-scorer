@@ -5,7 +5,7 @@
 <title>Dartslive Overlay</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700;800;900&family=Caveat+Brush&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   /* Column scoreboard for OBS — sized to sit beside a camera feed. Palette,
      fonts and dart styling are lifted from style.css so it reads as the same
@@ -418,6 +418,120 @@
     100% { opacity: 0; transform: scale(1.04); }
   }
 
+  /* ---- wide Cricket layout ----
+     Only inside scene.html (overlay.html?scene=1), where this frame fills the
+     stage and the dartboard frame sits over the "hole" area. The plain column
+     layout above is untouched. */
+  .wide { --chalk: #f2efe6; --font-chalk: 'Caveat Brush', 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+  .wide #root {
+    display: grid;
+    grid-template-columns: 640px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'head head' 'hole tbl' 'now tbl' 'turn tbl';
+    gap: 0.8rem 1.4rem;
+  }
+  .wide #board { display: contents; }
+  .wide .chalk-text { display: inline-block; filter: url(#chalk-text); }
+  .wide .ov-head {
+    grid-area: head;
+    align-items: center;
+    height: 4rem;
+    padding: 0 19rem 0.6rem 0;   /* the clock frame sits in the right padding */
+    border-bottom: 2px solid var(--border2);
+  }
+  .wide .ov-title { font-size: 3.6rem; }
+  .wide .ov-sub {
+    margin-left: auto;
+    font-family: var(--font-chalk);
+    font-size: 2.9rem;
+    font-weight: 400;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    color: var(--chalk);
+    filter: url(#chalk-text);
+  }
+  .wide #chance { grid-area: head; place-self: start center; margin: 0; }
+  .wide .ov-chance { padding: 0.25rem 1rem; gap: 0.1rem; }
+  .wide .ov-chance .big { font-size: 1.9rem; }
+  .wide #now { grid-area: now; margin: 0; }
+  .wide .ov-now { padding: 0.45rem 1rem; }
+  .wide .ov-label, .wide .ov-now .lbl { color: var(--chalk); }
+  .wide .ov-turn {
+    grid-area: turn;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .wide .ov-total { order: 1; line-height: 1; filter: url(#chalk-text-sm); }
+  .wide .ov-total, .wide .ov-total b { font-family: var(--font-chalk); font-weight: 400; color: var(--chalk); }
+  .wide .ov-total b { font-size: 1.9rem; }
+  .wide .ckt-col { order: 2; grid-column: 1 / -1; height: 10.6rem; gap: 0.35rem; }
+  .wide .ckt-chip { padding: 0.1rem 1.1rem; gap: 1.2rem; }
+  .wide .chip-diamond { width: 1.75rem; height: 1.75rem; }
+  .wide .chip-svg-wrap svg { width: 2.7rem; }
+  .wide .chip-text { align-items: center; filter: url(#chalk-text-sm); }
+  .wide .ckt-chip .chip-multiplier, .wide .ckt-chip .chip-number {
+    font-family: var(--font-chalk);
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--chalk);
+    opacity: 1;
+  }
+  .wide .ckt-chip .chip-text .chip-multiplier { font-size: min(68cqh, 12cqw); }
+  .wide .ckt-chip .chip-text .chip-number { font-size: min(84cqh, 15cqw); }
+  .wide .chip-mark { font-size: min(70cqh, 11cqw); }
+  .wide .ckt-chip.has-details .chip-text { flex-direction: row; align-items: center; gap: 1rem; }
+  .wide .chip-hit { align-items: center; flex-shrink: 0; }
+  .wide .chip-recipients { font-size: min(34cqh, 4cqw); }
+
+  /* --rows (player count) and --fit (long names) are set inline so the type
+     always fills the row without overflowing it. */
+  .wide .ckt-box { grid-area: tbl; min-height: 0; container-type: size; }
+  .wide table.ckt-marks { height: 100%; }
+  .wide table.ckt-marks th:first-child { width: 17.4rem; }
+  .wide table.ckt-marks th:last-child { width: 10rem; }
+  .wide table.ckt-marks th, .wide table.ckt-marks td { font-family: var(--font-chalk); font-weight: 400; color: var(--chalk); }
+  .wide table.ckt-marks th { height: 4.4rem; font-size: 3.2rem; line-height: 1; }
+  .wide table.ckt-marks td.nm {
+    --name-size: min(4rem, calc(46cqh / var(--rows)));
+    border-left-width: 0.5rem;
+    padding-left: 0.9rem;
+    line-height: 1.05;
+  }
+  .wide table.ckt-marks .nm-text { font-size: calc(var(--name-size) * var(--fit, 1)); color: var(--pc); }
+  .wide table.ckt-marks .nm-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    height: 1.5em;
+    margin-top: 0.15em;
+    font-size: calc(var(--name-size) * 0.43);
+    color: var(--chalk);
+  }
+  .wide .nm-meta .chalk-text, .wide .leader-tag { filter: url(#chalk-text-sm); }
+  .wide .leader-tag {
+    padding: 0.02em 0.4em 0.06em;
+    border: 0.09em solid var(--chalk);
+    border-radius: 0.45em 0.6em 0.4em 0.7em;
+    letter-spacing: 0.03em;
+    line-height: 1.1;
+  }
+  .wide table.ckt-marks td.mk { font-size: min(4.9rem, calc(60cqh / var(--rows))); }
+  .wide table.ckt-marks td.pt { font-size: min(6.2rem, calc(62cqh / var(--rows))); }
+  .wide table.ckt-marks tr.pl { opacity: 1; }
+  .wide table.ckt-marks tr.pl.active td { background: color-mix(in srgb, var(--pc) 20%, transparent); }
+  .wide .chalk-mark { display: block; width: 1em; height: 1em; margin: 0 auto; overflow: visible; filter: url(#chalk-text); }
+  .wide .chalk-mark path { fill: none; stroke: var(--chalk); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+  .wide .chip-mark .chalk-mark { filter: none; }   /* .chip-text already has the texture */
+
+  /* the callout covers the table, not the dartboard */
+  .wide #hit { left: 35%; height: 100%; }
+  .wide #hit .main { font-size: 6.5rem; }
+  .wide #hit.big .main { font-size: 8.4rem; }
+  .wide #hit.dead .main { font-size: 4.6rem; }
+  .wide #hit .sub { font-size: 3.4rem; }
+
   /* ---- hit flash: full-frame pulse (same as .hit-flash in style.css).
      Inside scene.html the parent page draws it over the whole screen. ---- */
   #hit-flash {
@@ -520,6 +634,22 @@
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="chalk-text" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="2" seed="4" result="warp"/>
+    <feDisplacementMap in="SourceGraphic" in2="warp" scale="4" result="rough"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="9" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3.4 0 0 0 -0.62" result="grainA"/>
+    <feComposite in="rough" in2="grainA" operator="in"/>
+  </filter>
+  <filter id="chalk-text-sm" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.4" numOctaves="2" seed="4" result="warp"/>
+    <feDisplacementMap in="SourceGraphic" in2="warp" scale="1.6" result="rough"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2" seed="9" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3.4 0 0 0 -0.3" result="grainA"/>
+    <feComposite in="rough" in2="grainA" operator="in"/>
+  </filter>
+</svg>
 <div id="root"></div>
 <div id="hit-flash" aria-hidden="true"></div>
 <script>
@@ -567,6 +697,19 @@ function colorVars(name, idx) {
   return '--pc:' + c.color + ';--pcg:' + c.glow + ';--pcdim:' + c.dim;
 }
 
+// scene.html loads this page with ?scene=1. Cricket then uses the wide layout
+// and the scene is told to give this frame the whole stage.
+const IN_SCENE = typeof location !== 'undefined' && /[?&]scene=1(&|$)/.test(location.search);
+let wide = false;
+let prevWide;
+function setWide(on) {
+  wide = IN_SCENE && on;
+  if (!IN_SCENE || wide === prevWide) return;
+  prevWide = wide;
+  document.documentElement.classList.toggle('wide', wide);
+  if (window.parent !== window) window.parent.postMessage({ type: 'layout', wide }, location.origin);
+}
+
 function esc(s) {
   return String(s).replace(/[&<>"]/g, ch => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]
@@ -588,6 +731,28 @@ function marksDisplay(count) {
   if (count === 1) return '/';
   if (count === 2) return 'X';
   return '&#9678;';
+}
+
+// Same strokes as CHALK_STROKES in index.html: "/", then "\", then the circle
+const CHALK_STROKES = [
+  'M30 80 C40 64 55 44 72 20',
+  'M28 22 C44 38 58 58 74 80',
+  'M50 7 C76 6 94 26 93 50 C92 76 72 94 48 93 C24 92 6 72 8 48 C10 25 28 9 54 9',
+];
+function chalkMark(count) {
+  if (count <= 0) return '';
+  return '<svg class="chalk-mark" viewBox="0 0 100 100" aria-hidden="true">'
+    + CHALK_STROKES.slice(0, Math.min(count, 3)).map(d => '<path d="' + d + '"/>').join('') + '</svg>';
+}
+
+// Mirrors cricketLeader() in index.html: most numbers closed, then points
+// (cutthroat: lower is better). -1 while the lead is tied.
+function cricketLeader(s, cutthroat) {
+  const closed = p => CRICKET_NUMBERS.filter(n => (p.marks[n] || 0) >= 3).length;
+  const cmp = (a, b) => closed(b) - closed(a) || (cutthroat ? a.score - b.score : b.score - a.score);
+  const order = s.players.map((_, i) => i).sort((a, b) => cmp(s.players[a], s.players[b]));
+  if (order.length > 1 && cmp(s.players[order[0]], s.players[order[1]]) === 0) return -1;
+  return order[0];
 }
 
 // Flag the common one-dart finishes so the stream can see a checkout coming
@@ -683,7 +848,7 @@ function renderCricketChips(state, landed, cutthroat) {
         const laterMarks = t.darts.slice(i + 1).reduce((sum, dart) =>
           sum + (dart.number === d.number ? dart.segment.multiplier : 0), 0);
         const count = state.players[thrower].marks[d.number] - laterMarks;
-        mark = count >= 3 ? '⊗' : marksDisplay(count);
+        mark = wide ? chalkMark(count) : esc(count >= 3 ? '⊗' : marksDisplay(count));
         if (cutthroat && d.pointsScored > 0) {
           const names = state.players.filter((player, j) => j !== thrower && player.marks[d.number] < 3)
             .map(player => player.name).join(', ');
@@ -702,7 +867,7 @@ function renderCricketChips(state, landed, cutthroat) {
           + (recipients ? '<div class="chip-hit">' : '')
           + '<span class="chip-multiplier">' + esc(word) + '</span>'
           + '<span class="chip-number">' + esc(num) + '</span>'
-          + (mark ? '<span class="chip-mark">' + esc(mark) + '</span>' : '')
+          + (mark ? '<span class="chip-mark">' + mark + '</span>' : '')
           + (recipients ? '</div><span class="chip-recipients">' + esc(recipients) + '</span>' : '')
           + '</div></div>';
   }
@@ -760,16 +925,29 @@ function renderBaseballOverlay(data, landed) {
     darts.reduce((sum, d) => sum + d.pointsScored, 0), 'Runs');
 }
 
-function renderCricket(data, landed) {
-  const s = data.state;
-  const cutthroat = data.type === 'GameCutthroatCricket';
-  const round = Math.floor((s.totalTurns || 0) / s.players.length) + 1;
+function renderWideTable(s, cutthroat) {
+  const chalk = text => '<span class="chalk-text">' + text + '</span>';
+  const leader = cricketLeader(s, cutthroat);
+  let html = '<div class="ckt-box" style="--rows:' + s.players.length + '"><table class="ckt-marks"><thead><tr><th></th>'
+    + CRICKET_NUMBERS.map(n => '<th>' + chalk(n === 25 ? 'B' : n) + '</th>').join('')
+    + '<th>' + chalk('PTS') + '</th></tr></thead><tbody>';
+  s.players.forEach((p, i) => {
+    const active = i === s.currentPlayerIndex && s.phase !== 'won';
+    const st = Array.isArray(s.mprStats) ? s.mprStats[i] : null;
+    const mpr = st && st.turns ? (st.marks / st.turns).toFixed(2) : '—';
+    const fit = Math.min(1, 9 / Math.max(String(p.name).length, 1)).toFixed(3);
+    html += '<tr class="pl' + (active ? ' active' : '') + '" style="' + colorVars(p.name, i) + '">'
+      + '<td class="nm" style="--fit:' + fit + '"><div class="nm-text">' + chalk(esc(p.name)) + '</div>'
+      + '<div class="nm-meta">' + chalk(mpr + ' MPR')
+      + (i === leader ? '<span class="leader-tag">★ Leader</span>' : '') + '</div></td>'
+      + CRICKET_NUMBERS.map(n => '<td class="mk">' + chalkMark(p.marks[n] || 0) + '</td>').join('')
+      + '<td class="pt">' + chalk(p.score) + '</td></tr>';
+  });
+  return html + '</tbody></table></div>';
+}
 
-  let html = '<div class="ov-head"><div class="ov-title">'
-           + (cutthroat ? 'Cutthroat' : 'Cricket') + '</div>'
-           + '<div class="ov-sub">Round ' + round + '</div></div>';
-
-  html += '<table class="ckt-marks"><thead><tr><th></th>';
+function renderColumnTable(s) {
+  let html = '<table class="ckt-marks"><thead><tr><th></th>';
   CRICKET_NUMBERS.forEach(n => { html += '<th>' + (n === 25 ? 'B' : n) + '</th>'; });
   html += '<th>PTS</th></tr></thead><tbody>';
   s.players.forEach((p, i) => {
@@ -784,7 +962,19 @@ function renderCricket(data, landed) {
     });
     html += '<td class="pt">' + p.score + '</td></tr>';
   });
-  html += '</tbody></table>';
+  return html + '</tbody></table>';
+}
+
+function renderCricket(data, landed) {
+  const s = data.state;
+  const cutthroat = data.type === 'GameCutthroatCricket';
+  const round = Math.floor((s.totalTurns || 0) / s.players.length) + 1;
+
+  let html = '<div class="ov-head"><div class="ov-title">'
+           + (cutthroat ? 'Cutthroat' : 'Cricket') + '</div>'
+           + '<div class="ov-sub">Round ' + round + '</div></div>';
+
+  html += wide ? renderWideTable(s, cutthroat) : renderColumnTable(s);
 
   const t = turnDarts(s);
   const total = t.darts.reduce((sum, d) => sum + (d.pointsScored || 0), 0);
@@ -880,6 +1070,7 @@ function playHitFlash(el, f) {
 
 function render(data) {
   const root = document.getElementById('root');
+  setWide(!!(data && data.active) && data.type !== 'Game01' && data.type !== 'GameBaseball');
   if (!data || !data.active) {
     root.innerHTML = '';
     prevNowKey = null;

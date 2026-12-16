@@ -101,6 +101,8 @@
   #hud.round{left:min(3%, calc((100% - 100vw) / 2 + 3vmin))}
   #hud.round #last,#hud.round #tot{display:none}
   #hud.round #round{display:block}
+  /* scene.html shrinks this frame for Cricket and shows the round in its header */
+  @media (max-width:700px){ .in-scene #hud.round #round{display:none} }
   #status{
     position:absolute;right:3%;top:3%;display:flex;align-items:center;gap:.5em;
     font:600 clamp(9px,1.4vmin,17px)/1 "Segoe UI",system-ui,sans-serif;
@@ -155,6 +157,7 @@ const CFG = {
   hold:     parseInt(Q.get('hold')  ?? '0', 10),
   maxDarts: parseInt(Q.get('darts') ?? '3', 10)
 };
+if (Q.get('scene') === '1') document.documentElement.classList.add('in-scene');
 if (!CFG.env)    document.getElementById('env').classList.add('off');
 if (!CFG.labels) document.getElementById('hud').classList.add('hidden');
 if (!CFG.status) document.getElementById('status').classList.add('hidden');
