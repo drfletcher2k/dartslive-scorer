@@ -15,6 +15,7 @@ Status: waiting for visual approval. Nothing in production was changed.
 | Before/after comparison | Exact without new storage. Standings before = replay without that `gameId`. Standings after = replay with it. The same applies to previous personal bests, streaks and records. The prototype does this (`gameSnapshot`) with code copied from `index.html`. |
 | Persistence still needed | Only "last celebrated gameId", to avoid a second celebration after a refresh. The prototype keeps it in localStorage. Server-side storage would hold across devices. |
 | Caveat | If an older game is backfilled or voided later, a replayed "before" changes with it. If you want the postgame view frozen as it was at the time, save one snapshot record per finished game. |
+| Projector | RCA RPJ181: native 1280x720, 120 ANSI lumens, used in portrait. A 16:9 frame turned on its side is 9:16, which matches the 51x90 in image (17:30). The page renders 1080x1906 and turns it a quarter turn to fill the 1280x720 output at 0.67 scale. Use the dev panel's Rotate 90° button (or `?rot=1` / `?rot=3`) so the board end points at the board. At this brightness only the bright whites, cyans and golds will show on the floor. The dark board fills and grey numbers will mostly disappear, so check them in the room. |
 | Existing floor | `floor.html` is the approved landscape 1600x900 "Target Compass" for the Kodak Luma 150 (854x480). This portrait design targets 1080x1906. |
 
 ## Proposed Phase 2 (after approval)

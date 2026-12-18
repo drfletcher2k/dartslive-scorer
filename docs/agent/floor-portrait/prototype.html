@@ -298,7 +298,7 @@ body.cal .corner{display:block}
   <h3>Connection</h3>
   <button id="bDrop">Drop connection</button><button id="bRecover">Recover</button>
   <h3>Display</h3>
-  <button id="bFull">Fullscreen</button><button id="bRot">Rotate 180°</button><button id="bCal">Calibration mode</button>
+  <button id="bFull">Fullscreen</button><button id="bRot">Rotate 90°</button><button id="bCal">Calibration mode</button>
   <label>Intensity <input type="range" id="rInt" min="0.3" max="1.5" step="0.1"></label>
   <label><input type="checkbox" id="cReduced"> Reduced motion</label>
   <label>Victory length (s) <input type="number" id="nVic" min="8" max="40" step="1" style="width:60px"></label>
@@ -325,7 +325,7 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const log = m => { const el = $('log'); el.textContent = (new Date().toLocaleTimeString() + '  ' + m + '\n' + el.textContent).slice(0, 4000); };
 
 // ---------------------------------------------------------------- settings
-const LS = 'floorPortraitProto.v1';
+const LS = 'floorPortraitProto.v2';
 const S = Object.assign({
   intensity: 1, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   victorySecs: 20, retireSecs: 300, lineY: 1792, lineT: 16, rot: 0, corners: null, celebrated: [],
@@ -336,13 +336,15 @@ const motion = () => S.reduced ? 0.25 : S.intensity;
 // ---------------------------------------------------------------- fit, rotation, four-corner correction
 let panelW = 0;
 function baseQuad() {
-  const aw = innerWidth - panelW, ah = innerHeight, k = Math.min(aw / W, ah / H), w = W * k, h = H * k, x = (aw - w) / 2, y = (ah - h) / 2;
+  // Quarter turns let a landscape 16:9 projector carry the portrait image (long side down the lane)
+  const side = S.rot % 2, sw = side ? H : W, sh = side ? W : H;
+  const aw = innerWidth - panelW, ah = innerHeight, k = Math.min(aw / sw, ah / sh), w = sw * k, h = sh * k, x = (aw - w) / 2, y = (ah - h) / 2;
   return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 }
 function screenQuad() { return S.corners ? S.corners.map(([u, v]) => [u * innerWidth, v * innerHeight]) : baseQuad(); }
 function applyTransform() {
   const sq = screenQuad();
-  const q = S.rot ? [sq[2], sq[3], sq[0], sq[1]] : sq;
+  const q = [0, 1, 2, 3].map(i => sq[(i + S.rot) % 4]); // stage corner i -> screen corner, turned clockwise
   const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
   const a1 = x1 - x2, a2 = x3 - x2, b1 = y1 - y2, b2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, D = a1 * b2 - a2 * b1;
   const g = (sx * b2 - a2 * sy) / D, h = (a1 * sy - sx * b1) / D;
@@ -1281,7 +1283,7 @@ $('bIdle').onclick = () => { stopBoard(); setScene('board'); idleIdx = 0; idleSt
 $('bDrop').onclick = () => { $('net').className = 'on'; $('net').textContent = 'SIGNAL LOST · RECONNECTING'; $('impact').classList.add('stale'); log('Connection dropped (display holds last state)'); };
 $('bRecover').onclick = () => { $('net').className = 'ok'; $('net').textContent = 'RECONNECTED'; $('impact').classList.remove('stale'); setTimeout(() => { $('net').className = ''; }, 1500); log('Reconnected: state resynced from feed'); };
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-$('bRot').onclick = () => { S.rot = S.rot ? 0 : 1; saveS(); applyTransform(); };
+$('bRot').onclick = () => { S.rot = (S.rot + 1) % 4; S.corners = null; saveS(); applyTransform(); log('Rotation ' + S.rot * 90 + '°'); };
 $('bCal').onclick = () => setCal(!calOn);
 $('bResetCorners').onclick = () => { S.corners = null; saveS(); applyTransform(); };
 document.querySelectorAll('[data-ly]').forEach(b => b.onclick = () => { S.lineY = Math.max(H * .6, Math.min(H - 20, S.lineY + +b.dataset.ly)); saveS(); drawLane(); });
@@ -1295,6 +1297,7 @@ $('nRetire').value = S.retireSecs; $('nRetire').onchange = e => { S.retireSecs =
 seedHistory(); buildBoard(); drawLane(); applyTransform();
 newGame(names(3)); renderImpact(); G = null;
 const qs = new URLSearchParams(location.search);
+if (qs.has('rot')) { S.rot = (+qs.get('rot') || 0) % 4; applyTransform(); }
 if (qs.has('dev')) togglePanel(true);
 showBoard(false);
 if (qs.get('demo') === '1') runDemo();
