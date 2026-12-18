@@ -10,12 +10,15 @@ const grab = re => {
 };
 const source = [
   grab(/\/\/ --- OpenSkill \(Plackett-Luce\)[\s\S]*?\/\/ --- end OpenSkill[^\n]*/),
+  grab(/const PREDEFINED_PLAYERS = [^\n]*/),
+  grab(/const PLAYER_ROSTER = [\s\S]*?\]\);/),
+  grab(/const REMOVED_PLAYERS = [\s\S]*?function combinePlayerSpellings\([\s\S]*?\r?\n\}/),
   grab(/const LB_MIN_STAT_TURNS = \d+;/),
   grab(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/),
   grab(/function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}/),
   grab(/function buildRatingHistory\([\s\S]*?\r?\n\}/),
 ].join('\n');
-eval(source + ';Object.assign(globalThis, { openSkillRatings, openSkillOrdinal, computeLeaderboard, buildRatingHistory, filterLeaderboardHistory, gameRanks });');
+eval(source + ';Object.assign(globalThis, { openSkillRatings, openSkillOrdinal, computeLeaderboard, buildRatingHistory, filterLeaderboardHistory, gameRanks, combinePlayerSpellings, PLAYER_ROSTER });');
 
 const now = Date.UTC(2026, 11, 1);
 Date.now = () => now;
@@ -48,7 +51,16 @@ const albie = statRows.find(r => r.name === 'Albie');
 const series = buildRatingHistory(sample);
 const danSeries = series.find(s => s.name === 'Dan');
 
+const typed = combinePlayerSpellings({ ts: now, players: ['andrew', 'ash', 'madd', 'New Guy'], winner: 'ash',
+  placements: ['ash', ['madd', 'andrew'], 'New Guy'], mpr: { ash: 2 }, stats: { madd: { turns: 3 } },
+  results: [{ name: 'ash', place: 1 }] });
+
 const checks = [
+  ['typed spellings are combined in every field', JSON.stringify(typed) === JSON.stringify({ ts: now,
+    players: ['Andrew', 'Ash', 'Maddox', 'New Guy'], winner: 'Ash', placements: ['Ash', ['Maddox', 'Andrew'], 'New Guy'],
+    mpr: { Ash: 2 }, stats: { Maddox: { turns: 3 } }, results: [{ name: 'Ash', place: 1 }] })],
+  ['dropdown has Ash, Cashe and Maddox, not Tim or Whitey', ['Ash', 'Cashe', 'Maddox'].every(n => PLAYER_ROSTER.includes(n))
+    && !['Tim', 'Whitey'].some(n => PLAYER_ROSTER.includes(n))],
   ['winner rating goes up', ord('Dan') > START],
   ['last place rating goes down', ord('Tobby') < START],
   ['tied players in a placements record receive equal updates in that game',

@@ -538,8 +538,30 @@ const LS_KEY          = 'dartslive-scorer-game';
 const LS_HISTORY_KEY  = 'dartslive-cricket-history';
 
 const PLAYER_ROSTER = PREDEFINED_PLAYERS.concat([
-  'Arva', 'big fox', 'carl', 'Graham', 'J-Bone', 'Maddox', 'Tim', 'Whitey',
+  'Arva', 'Ash', 'big fox', 'Carl', 'Cashe', 'Graham', 'J-Bone', 'Maddox',
 ]);
+
+// Left off the leaderboard. Their games stay saved and still rate the others.
+const REMOVED_PLAYERS = ['Abs McGee', 'Andrew', 'Andy', 'Grets', 'Spence'];
+
+// Typed spellings ("ash", "madd") count as one player on the leaderboard.
+const PLAYER_SPELLINGS = new Map(PLAYER_ROSTER.concat(REMOVED_PLAYERS)
+  .map(name => [name.toLowerCase(), name]).concat([['madd', 'Maddox']]));
+
+function playerSpelling(name) {
+  if (typeof name !== 'string') return name;
+  return PLAYER_SPELLINGS.get(name.trim().toLowerCase()) || name;
+}
+
+function combinePlayerSpellings(game) {
+  const fix = value => Array.isArray(value) ? value.map(fix) : playerSpelling(value);
+  const fixKeys = obj => Object.fromEntries(Object.entries(obj).map(([name, v]) => [playerSpelling(name), v]));
+  const out = { ...game };
+  ['players', 'winner', 'placements'].forEach(key => { if (out[key]) out[key] = fix(out[key]); });
+  ['mpr', 'stats'].forEach(key => { if (out[key]) out[key] = fixKeys(out[key]); });
+  if (out.results) out.results = out.results.map(r => ({ ...r, name: playerSpelling(r.name) }));
+  return out;
+}
 let playerOptions = sortPlayerRoster([]);
 
 function sortPlayerRoster(history) {
@@ -2692,7 +2714,7 @@ function buildRatingHistory(history, now = Date.now()) {
 
 function renderRatingHistory(history) {
   const container = document.getElementById('lb-rating-history');
-  const series = buildRatingHistory(history);
+  const series = buildRatingHistory(history).filter(p => !REMOVED_PLAYERS.includes(p.name));
   if (!series.length) {
     container.innerHTML = '';
     return false;
@@ -2797,6 +2819,7 @@ function renderTopMpr(history) {
 
   const entries = history.flatMap(g => Object.entries(g.mpr || {})
     .map(([name, mpr]) => ({ name, mpr, ts: g.ts })))
+    .filter(e => !REMOVED_PLAYERS.includes(e.name))
     .sort((a, b) => b.mpr - a.mpr || a.ts - b.ts)
     .slice(0, 3);
   if (!entries.length) {
@@ -2816,14 +2839,14 @@ function renderTopMpr(history) {
 }
 
 async function renderLeaderboard() {
-  const history = await loadCricketHistory();
+  const history = (await loadCricketHistory()).map(combinePlayerSpellings);
   const sortedRoster = sortPlayerRoster(history);
   if (sortedRoster.some((name, i) => name !== playerOptions[i])) {
     playerOptions = sortedRoster;
     renderPlayerInputs();
   }
   const periodHistory = filterLeaderboardHistory(history, leaderboardDays);
-  const rows  = computeLeaderboard(periodHistory);
+  const rows  = computeLeaderboard(periodHistory).filter(p => !REMOVED_PLAYERS.includes(p.name));
   const tbody = document.getElementById('lb-tbody');
   const empty = document.getElementById('lb-empty');
   if (!tbody) return;
