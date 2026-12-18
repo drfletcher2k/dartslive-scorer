@@ -500,12 +500,12 @@ const PLAYER_COLORS = [
   { color: '#00D97E', glow: 'rgba(0,217,126,0.45)',   dim: 'rgba(0,217,126,0.09)'   }, // Green  — Jack
   { color: '#00B4E0', glow: 'rgba(0,180,224,0.45)',   dim: 'rgba(0,180,224,0.09)'   }, // Teal   — Edwards
   { color: '#FF6B9D', glow: 'rgba(255,107,157,0.45)', dim: 'rgba(255,107,157,0.09)' }, // Pink   — BB
-  { color: '#FFCC00', glow: 'rgba(255,204,0,0.45)',   dim: 'rgba(255,204,0,0.09)'   }, // Yellow — Dapp
   { color: '#5AB8F5', glow: 'rgba(90,184,245,0.45)',  dim: 'rgba(90,184,245,0.09)'  }, // Sky    — Stoner
+  { color: '#FFCC00', glow: 'rgba(255,204,0,0.45)',   dim: 'rgba(255,204,0,0.09)'   }, // Yellow
 ];
 
 // Predefined roster — order matches PLAYER_COLORS indices
-const PREDEFINED_PLAYERS = ['Dan', 'Albie', 'Tobby', 'Boo Piece', 'Jack', 'Edwards', 'BB', 'Dapp', 'Stoner'];
+const PREDEFINED_PLAYERS = ['Dan', 'Albie', 'Tobby', 'Boo Piece', 'Jack', 'Edwards', 'BB', 'Stoner'];
 
 const PLAYER_NAME_COLOR_IDX = {};
 PREDEFINED_PLAYERS.forEach((name, i) => { PLAYER_NAME_COLOR_IDX[name] = i; });
@@ -542,7 +542,7 @@ const PLAYER_ROSTER = PREDEFINED_PLAYERS.concat([
 ]);
 
 // Left off the leaderboard. Their games stay saved and still rate the others.
-const REMOVED_PLAYERS = ['Abs McGee', 'Andrew', 'Andy', 'Grets', 'Spence'];
+const REMOVED_PLAYERS = ['Abs McGee', 'Andrew', 'Andy', 'Grets', 'Spence', 'Tim', 'Whitey'];
 
 // Typed spellings ("ash", "madd") count as one player on the leaderboard.
 const PLAYER_SPELLINGS = new Map(PLAYER_ROSTER.concat(REMOVED_PLAYERS)

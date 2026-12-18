@@ -59,8 +59,8 @@ const checks = [
   ['typed spellings are combined in every field', JSON.stringify(typed) === JSON.stringify({ ts: now,
     players: ['Andrew', 'Ash', 'Maddox', 'New Guy'], winner: 'Ash', placements: ['Ash', ['Maddox', 'Andrew'], 'New Guy'],
     mpr: { Ash: 2 }, stats: { Maddox: { turns: 3 } }, results: [{ name: 'Ash', place: 1 }] })],
-  ['dropdown has Ash, Cashe and Maddox, not Tim or Whitey', ['Ash', 'Cashe', 'Maddox'].every(n => PLAYER_ROSTER.includes(n))
-    && !['Tim', 'Whitey'].some(n => PLAYER_ROSTER.includes(n))],
+  ['dropdown has Ash, Cashe and Maddox, not Dapp, Tim or Whitey', ['Ash', 'Cashe', 'Maddox'].every(n => PLAYER_ROSTER.includes(n))
+    && !['Dapp', 'Tim', 'Whitey'].some(n => PLAYER_ROSTER.includes(n))],
   ['winner rating goes up', ord('Dan') > START],
   ['last place rating goes down', ord('Tobby') < START],
   ['tied players in a placements record receive equal updates in that game',
