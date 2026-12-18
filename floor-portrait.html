@@ -291,6 +291,7 @@ body.cal .corner{display:block}
   <div id="liveOnly">
     <h3>Live</h3>
     <div id="mode" style="color:#7d8fa5">Live feed: connecting…</div>
+    <div id="wake" style="color:#7d8fa5">Keep awake: starting…</div>
     <a href="?sim=1&amp;dev" style="color:#18f0ff">Open the simulator (made-up data, never sent anywhere)</a>
   </div>
   <div id="simOnly">
@@ -342,6 +343,19 @@ const $ = id => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const QS = new URLSearchParams(location.search), SIM = QS.has('sim');
+// Keeps the screen and PC awake while this page is showing (Screen Wake Lock). The browser drops the lock
+// when the tab is hidden or minimised, so it is asked for again whenever the page is visible.
+let wakeLock = null;
+async function keepAwake() {
+  const say = t => { const el = document.getElementById('wake'); if (el) el.textContent = 'Keep awake: ' + t; };
+  if (!('wakeLock' in navigator)) { say('not supported by this browser'); return; }
+  if (document.visibilityState !== 'visible' || (wakeLock && !wakeLock.released)) return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); say('on'); wakeLock.addEventListener('release', () => say('off (page hidden)')); }
+  catch (e) { say('refused (' + e.name + '), retrying on next tap'); }
+}
+document.addEventListener('visibilitychange', keepAwake);
+document.addEventListener('pointerdown', keepAwake);
+keepAwake();
 const log = m => { const el = $('log'); el.textContent = (new Date().toLocaleTimeString() + '  ' + m + '\n' + el.textContent).slice(0, 4000); };
 
 // ---------------------------------------------------------------- settings
