@@ -28,6 +28,8 @@ html,body{height:100%;background:#000;overflow:hidden;color:#fff;font-family:var
 #lane{z-index:6;position:absolute;left:0;right:0;pointer-events:none}
 #err{position:absolute;left:40px;right:40px;top:300px;z-index:8;font:900 48px/1.15 var(--f);color:#ff4d5e;text-align:center;pointer-events:none}
 #err:empty{display:none}
+#simTag{display:none;position:absolute;left:0;right:0;top:12px;z-index:8;text-align:center;font:900 34px/1 var(--f);letter-spacing:.12em;color:#ff4d5e;pointer-events:none}
+body.sim #simTag{display:block}
 #calib{z-index:5;position:absolute;inset:0;pointer-events:none;display:none;background:#000}
 .up{text-transform:uppercase}
 
@@ -277,7 +279,7 @@ body.cal .corner{display:block}
   </section>
 
   <div id="net">SIGNAL LOST · RECONNECTING</div>
-  <div id="err"></div>
+  <div id="err"></div><div id="simTag">SIMULATION · MADE-UP GAMES</div>
   <div id="lane"></div>
   <div id="calib"></div>
 </div>
@@ -473,7 +475,7 @@ function parseDart(label) {
 // ---------------------------------------------------------------- simulated history + real leaderboard maths
 // Seeded so the prototype always opens on the same standings. Synthetic: no real records are used.
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const ROSTER = [['Dan', 1.15], ['Tobby', 1.2], ['Albie', 1.05], ['Spence', 1.1], ['Carl', .95], ['Grets', 1.0], ['J-Bone', .85], ['Maddox', .9], ['Whitey', .8], ['Ash', .85]];
+const ROSTER = [['Dan', 1.15], ['Tobby', 1.2], ['Albie', 1.05], ['Jack', 1.1], ['Carl', .95], ['Stoner', 1.0], ['J-Bone', .85], ['Maddox', .9], ['BB', .8], ['Ash', .85]];
 const ACCENTS = ['#18f0ff', '#ff4fd8', '#ffd23d', '#7dff5a', '#ff8a3d'];
 // Copied from overlay.html (PLAYER_COLORS, PREDEFINED_PLAYERS, playerColor), colours only. Keep in step.
 const PLAYER_COLORS = ['#E83535', '#3B7EE8', '#FF8C00', '#A855F7', '#00D97E', '#00B4E0', '#FF6B9D', '#5AB8F5', '#FFCC00'];
@@ -507,6 +509,7 @@ function seedHistory() {
 // The OpenSkill and leaderboard functions are read from index.html when the page loads (the same
 // blocks tests/leaderboard.test.js checks), so the scorer and the floor share one copy.
 let computeLeaderboard, gameWinners, filterLeaderboardHistory, LB_MIN_STAT_TURNS = 100;
+let REMOVED_PLAYERS = [], combinePlayerSpellings = g => g;   // also from index.html: hidden players, typed-spelling merge
 async function loadLeaderboardCode() {
   const r = await fetch('index.html', { cache: 'no-cache' });
   if (!r.ok) throw new Error('index.html ' + r.status);
@@ -517,8 +520,14 @@ async function loadLeaderboardCode() {
     grab(/const LB_MIN_STAT_TURNS = \d+;/),
     grab(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/),
     grab(/function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}/),
+    grab(/const PREDEFINED_PLAYERS = \[[^\]]*\];/),
+    grab(/const PLAYER_ROSTER = [\s\S]*?\]\);/),
+    grab(/const REMOVED_PLAYERS = \[[^\]]*\];/),
+    grab(/const PLAYER_SPELLINGS = [\s\S]*?\]\]\)\);/),
+    grab(/function playerSpelling\([\s\S]*?\r?\n\}/),
+    grab(/function combinePlayerSpellings\([\s\S]*?\r?\n\}/),
   ].join('\n');
-  return new Function(code + '\nreturn { computeLeaderboard, gameWinners, filterLeaderboardHistory, LB_MIN_STAT_TURNS };')();
+  return new Function(code + '\nreturn { computeLeaderboard, gameWinners, filterLeaderboardHistory, LB_MIN_STAT_TURNS, REMOVED_PLAYERS, combinePlayerSpellings };')();
 }
 
 // ---- pure:start (tests/floor-portrait.test.js evaluates this block: no DOM in here)
@@ -527,7 +536,8 @@ const TONIGHT_MS = 8 * 3600e3;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ord = n => { const v = n % 100; return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th'); };
 let scopeDays = null;   // null = all time, else the leaderboard's day filter
-const lbOf = h => computeLeaderboard(scopeDays == null ? h : filterLeaderboardHistory(h, scopeDays));
+const shown = n => !(typeof REMOVED_PLAYERS === 'undefined' ? [] : REMOVED_PLAYERS).includes(n);
+const lbOf = h => computeLeaderboard(scopeDays == null ? h : filterLeaderboardHistory(h, scopeDays)).filter(p => shown(p.name));
 const sameGame = (a, b) => a === b || (!!a.gameId && a.gameId === b.gameId);
 const lastGameOf = hist => hist.reduce((m, g) => !m || g.ts > m.ts ? g : m, null);
 
@@ -553,9 +563,9 @@ function buildCallouts(rec, snap, hBefore) {
   const out = [], win = gameWinners(rec), w = win[0], d = n => snap.deltas[n] || {};
   const leadB = snap.before[0] && snap.before[0].name, leadA = snap.after[0] && snap.after[0].name;
   if (leadA && leadA !== leadB) out.push({ p: 1, k: 'New number one', n: leadA, d: leadB ? `Overtakes <b>${esc(leadB)}</b> for the top spot` : 'Takes the top spot' });
-  const allMpr = hBefore.flatMap(g => Object.values(g.mpr || {}));
+  const allMpr = hBefore.flatMap(g => Object.entries(g.mpr || {}).filter(([n]) => shown(n)).map(e => e[1]));
   if (rec.mpr) {
-    const best = Object.entries(rec.mpr).sort((a, b) => b[1] - a[1])[0];
+    const best = Object.entries(rec.mpr).filter(([n]) => shown(n)).sort((a, b) => b[1] - a[1])[0];
     if (best && allMpr.length && best[1] > Math.max(...allMpr)) out.push({ p: 2, k: 'All-time record', n: best[0], d: `<b>${best[1].toFixed(2)} MPR</b> · best of ${allMpr.length} recorded` });
     else Object.entries(rec.mpr).forEach(([name, m]) => {
       const prev = mprList(hBefore, name);
@@ -566,20 +576,20 @@ function buildCallouts(rec, snap, hBefore) {
   if (climbs[0]) out.push({ p: 4, k: 'Biggest climber', n: climbs[0].n, d: `<b>${ord(climbs[0].from)} → ${ord(climbs[0].to)}</b>` });
   const hAfter = hBefore.concat(rec), st = winStreak(hAfter, w);
   if (st >= 3) out.push({ p: 5, k: 'On a heater', n: w, d: `<b>${st} straight wins</b>` });
-  rec.players.filter(n => !win.includes(n)).forEach(n => { const s = winStreak(hBefore, n); if (s >= 3) out.push({ p: 5, k: 'Streak ended', n: w, d: `Ends <b>${esc(n)}</b>'s ${s}-game winning streak` }); });
+  rec.players.filter(n => !win.includes(n) && shown(n)).forEach(n => { const s = winStreak(hBefore, n); if (s >= 3) out.push({ p: 5, k: 'Streak ended', n: w, d: `Ends <b>${esc(n)}</b>'s ${s}-game winning streak` }); });
   const wins = hAfter.filter(g => gameWinners(g).includes(w)).length;
   if (wins % 25 === 0 || wins === 10) out.push({ p: 6, k: 'Career milestone', n: w, d: `<b>${ord(wins)} career win</b>` });
   const surge = rec.players.filter(n => d(n).rating != null).sort((a, b) => d(b).rating - d(a).rating)[0];
   if (surge && d(surge).rating >= 0.8) out.push({ p: 7, k: 'Rating surge', n: surge, d: `<b>+${d(surge).rating.toFixed(2)}</b> OpenSkill` });
   if (rec.mpr) {
-    const tonight = hAfter.filter(g => g.ts > rec.ts - TONIGHT_MS && g.ts <= rec.ts && g.mpr).flatMap(g => Object.entries(g.mpr));
+    const tonight = hAfter.filter(g => g.ts > rec.ts - TONIGHT_MS && g.ts <= rec.ts && g.mpr).flatMap(g => Object.entries(g.mpr)).filter(([n]) => shown(n));
     const top = tonight.sort((a, b) => b[1] - a[1])[0];
     if (top && rec.mpr[top[0]] === top[1] && tonight.length > Object.keys(rec.mpr).length) out.push({ p: 8, k: 'Best tonight', n: top[0], d: `<b>${top[1].toFixed(2)} MPR</b> tops the night` });
   }
   const bits = [rec.rounds != null ? `${rec.rounds} rounds` : null, rec.mpr && rec.mpr[w] != null ? `${rec.mpr[w].toFixed(2)} MPR` : null].filter(Boolean);
   out.push({ p: 9, k: 'Last game', n: win.join(' & ') + ' wins', d: bits.length ? `<b>${bits.join(' · ')}</b>` : `Beat ${rec.players.length - win.length} player${rec.players.length - win.length === 1 ? '' : 's'}` });
   const seen = new Set();
-  return out.sort((a, b) => a.p - b.p).filter(c => { const key = c.k + c.n; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 5);
+  return out.filter(c => c.p === 9 || shown(c.n)).sort((a, b) => a.p - b.p).filter(c => { const key = c.k + c.n; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 5);
 }
 // Victory stats: verified only, most interesting first, max three.
 function victoryStats(rec, snap, hBefore) {
@@ -1244,7 +1254,7 @@ const PANELS = {
   recap() {
     const g = lastEnd ? lastEnd.rec : lastGameOf(HISTORY), d = lastEnd && lastEnd.rec === g ? lastEnd.snap.deltas : null;
     if (!g) { setHead('LAST <span class="g">GAME</span>', 'No games yet'); swapBody(''); return; }
-    const order = g.results ? g.results.slice().sort((a, b) => a.place - b.place).map(r => r.name) : [gameWinners(g)[0]].concat(g.players.filter(n => !gameWinners(g).includes(n)));
+    const order = g.results ? g.results.slice().sort((a, b) => a.place - b.place).map(r => r.name).filter(shown) : [gameWinners(g)[0]].concat(g.players.filter(n => !gameWinners(g).includes(n))).filter(shown);
     setHead('LAST <span class="g">GAME</span>', ['Cutthroat', g.rounds != null ? g.rounds + ' rounds' : null, new Date(g.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · '));
     swapBody(order.map((n, i) => {
       const r = g.results && g.results.find(x => x.name === n), place = r ? r.place : (i === 0 ? 1 : null);
@@ -1255,13 +1265,13 @@ const PANELS = {
   },
   tonight() {
     const since = Date.now() - TONIGHT_MS, games = HISTORY.filter(g => g.ts > since), m = {};
-    games.forEach(g => g.players.forEach(n => { m[n] = m[n] || { n, w: 0, g: 0, best: null }; m[n].g++; if (gameWinners(g).includes(n)) m[n].w++; if (g.mpr && g.mpr[n] != null) m[n].best = Math.max(m[n].best ?? 0, g.mpr[n]); }));
+    games.forEach(g => g.players.filter(shown).forEach(n => { m[n] = m[n] || { n, w: 0, g: 0, best: null }; m[n].g++; if (gameWinners(g).includes(n)) m[n].w++; if (g.mpr && g.mpr[n] != null) m[n].best = Math.max(m[n].best ?? 0, g.mpr[n]); }));
     const rows = Object.values(m).sort((a, b) => b.w - a.w || a.g - b.g).slice(0, PAGE);
     setHead('<span class="g">TONIGHT</span>', `${games.length} game${games.length === 1 ? '' : 's'} in the last 8 hours`);
     swapBody(rows.length ? rows.map((r, i) => grow(i, i + 1, r.n, `${r.w}–${r.g - r.w}`, r.best != null ? 'best ' + r.best.toFixed(2) : 'no MPR')).join('') : '<div class="note">No games yet tonight</div>');
   },
   mpr() {
-    const withMpr = HISTORY.filter(g => g.mpr), top = withMpr.flatMap(g => Object.entries(g.mpr).map(([n, v]) => ({ n, v, ts: g.ts }))).sort((a, b) => b.v - a.v || a.ts - b.ts).slice(0, PAGE);
+    const withMpr = HISTORY.filter(g => g.mpr), top = withMpr.flatMap(g => Object.entries(g.mpr).filter(([n]) => shown(n)).map(([n, v]) => ({ n, v, ts: g.ts }))).sort((a, b) => b.v - a.v || a.ts - b.ts).slice(0, PAGE);
     setHead('BEST <span class="g">MPR</span>', `Recorded in ${withMpr.length} of ${HISTORY.length} games`);
     swapBody(top.map((e, i) => grow(i, i + 1, e.n, e.v.toFixed(2), new Date(e.ts).toLocaleDateString([], { month: 'short', day: 'numeric' }))).join(''));
   },
@@ -1296,7 +1306,7 @@ function setScene(name) {
 }
 
 // ---------------------------------------------------------------- scripted helpers + demo
-const names = n => ['Dan', 'Tobby', 'Albie', 'Spence', 'Grets'].slice(0, n);
+const names = n => ['Dan', 'Tobby', 'Albie', 'Jack', 'Stoner'].slice(0, n);
 function demoPreset(g) { // mid-game state so the demo reaches a finish quickly
   const set = (i, m, score) => { Object.assign(g.players[i].marks, m); g.players[i].score = score; g.players[i].turns = 6; g.players[i].marksTotal = 12; };
   set(0, { 20: 0, 19: 0, 18: 0, 17: 0, 16: 3, 15: 3, 25: 1 }, 40);
@@ -1352,7 +1362,7 @@ function fakeRec(players, winner, boost) {
 async function loadHistory() {
   const r = await fetch('/api/history', { cache: 'no-cache' });
   if (!r.ok) throw new Error('/api/history ' + r.status);
-  return (await r.json()).filter(g => !g.voided);
+  return (await r.json()).filter(g => !g.voided).map(combinePlayerSpellings);
 }
 // The saved history, plus the just-won game until the scorer saves it (it saves on leaving the win screen)
 function setHistory(h) {
@@ -1529,12 +1539,12 @@ requestAnimationFrame(frame);
 (async () => {
   try {
     const L = await loadLeaderboardCode();
-    ({ computeLeaderboard, gameWinners, filterLeaderboardHistory, LB_MIN_STAT_TURNS } = L);
+    ({ computeLeaderboard, gameWinners, filterLeaderboardHistory, LB_MIN_STAT_TURNS, REMOVED_PLAYERS, combinePlayerSpellings } = L);
   } catch (e) {
     $('err').textContent = 'Floor cannot load the rating code: ' + e.message; log(e.message); return;
   }
   if (SIM) {
-    seedHistory(); newGame(names(3)); renderImpact(); G = null; showBoard(false);
+    document.body.classList.add('sim'); seedHistory(); newGame(names(3)); renderImpact(); G = null; showBoard(false);
     if (QS.get('demo') === '1') runDemo();
   } else {
     showBoard(false); connect();
