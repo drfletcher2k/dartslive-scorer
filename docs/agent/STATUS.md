@@ -10,7 +10,7 @@
 - Cutthroat announcer: 21 clips in audio/ (see RUNBOOK) are served live; announcer.js matches levels at playback. All screens have a persisted Sound/Mute button.
 - Announcer keeps the output awake (25 Hz tone) and starts clips 0.2 s late after 1.5 s idle; fixed first-dart cut-off on the boardside 3.5mm speaker.
 - Scene: http://192.168.1.199:3181/scene.html; HA darts-view requires HTTP HA access; OBS autolaunch stays disabled. Scene/OBS NOW THROWING banner flash stops when the first dart lands.
-- Darts win clip on Kitchen PC boosted 4.1 LUFS; in-room level pending next win. The player dropdown uses the approved 17-name roster, capitalized and ordered by all-time Cricket appearances. Manual Entry remains available and does not add roster choices. The leaderboard combines typed spellings (`PLAYER_SPELLINGS`) and hides `REMOVED_PLAYERS` (index.html); history.json is unchanged and hidden players games still rate the others.
+- Darts win clip on Kitchen PC boosted 4.1 LUFS; in-room level pending next win. The player dropdown uses the approved 16-name roster, capitalized and ordered by all-time Cricket appearances. Manual Entry remains available and does not add roster choices. The leaderboard combines typed spellings (`PLAYER_SPELLINGS`) and hides `REMOVED_PLAYERS` (index.html); history.json is unchanged and hidden players games still rate the others.
 
 ## In Progress
 - (none)
