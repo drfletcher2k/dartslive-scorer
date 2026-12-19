@@ -543,7 +543,7 @@ function seedHistory() {
 // ---------------------------------------------------------------- shared rating code
 // The OpenSkill and leaderboard functions are read from index.html when the page loads (the same
 // blocks tests/leaderboard.test.js checks), so the scorer and the floor share one copy.
-let computeLeaderboard, gameWinners, filterLeaderboardHistory, LB_MIN_STAT_TURNS = 100;
+let computeLeaderboard, gameWinners, filterLeaderboardHistory, leaderboardEligible, LB_MIN_STAT_TURNS = 100;
 let REMOVED_PLAYERS = [], combinePlayerSpellings = g => g;   // also from index.html: hidden players, typed-spelling merge
 async function loadLeaderboardCode() {
   const r = await fetch('index.html', { cache: 'no-cache' });
@@ -552,7 +552,7 @@ async function loadLeaderboardCode() {
   const grab = re => { const m = html.match(re); if (!m) throw new Error('index.html no longer has ' + re); return m[0]; };
   const code = [
     grab(/\/\/ --- OpenSkill \(Plackett-Luce\)[\s\S]*?\/\/ --- end OpenSkill[^\n]*/),
-    grab(/const LB_MIN_STAT_TURNS = \d+;/),
+    grab(/const LB_MIN_STAT_TURNS = \d+;[\s\S]*?function leaderboardEligible\([\s\S]*?\r?\n\}/),
     grab(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/),
     grab(/function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}/),
     grab(/const PREDEFINED_PLAYERS = \[[^\]]*\];/),
@@ -562,7 +562,7 @@ async function loadLeaderboardCode() {
     grab(/function playerSpelling\([\s\S]*?\r?\n\}/),
     grab(/function combinePlayerSpellings\([\s\S]*?\r?\n\}/),
   ].join('\n');
-  return new Function(code + '\nreturn { computeLeaderboard, gameWinners, filterLeaderboardHistory, LB_MIN_STAT_TURNS, REMOVED_PLAYERS, combinePlayerSpellings };')();
+  return new Function(code + '\nreturn { computeLeaderboard, gameWinners, filterLeaderboardHistory, leaderboardEligible, LB_MIN_STAT_TURNS, REMOVED_PLAYERS, combinePlayerSpellings };')();
 }
 
 // ---- pure:start (tests/floor-portrait.test.js evaluates this block: no DOM in here)
@@ -572,13 +572,18 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 const ord = n => { const v = n % 100; return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th'); };
 let scopeDays = null;   // null = all time, else the leaderboard's day filter
 const shown = n => !(typeof REMOVED_PLAYERS === 'undefined' ? [] : REMOVED_PLAYERS).includes(n);
-const lbOf = h => computeLeaderboard(scopeDays == null ? h : filterLeaderboardHistory(h, scopeDays)).filter(p => shown(p.name));
+// Same 7-games-in-60-days rule as the scorer's leaderboard, judged as of `now`.
+const lbOf = (h, now = Date.now()) => {
+  const eligible = leaderboardEligible(h, now);
+  return computeLeaderboard(scopeDays == null ? h : filterLeaderboardHistory(h, scopeDays)).filter(p => eligible.has(p.name) && shown(p.name));
+};
 const sameGame = (a, b) => a === b || (!!a.gameId && a.gameId === b.gameId);
 const lastGameOf = hist => hist.reduce((m, g) => !m || g.ts > m.ts ? g : m, null);
 
 // Standings before and after one game, from replaying history without and with it (unrounded).
 function gameSnapshot(rec, historyBefore) {
-  const before = lbOf(historyBefore), after = lbOf(historyBefore.concat(rec));
+  const now = Math.max(Date.now(), rec.ts);
+  const before = lbOf(historyBefore, now), after = lbOf(historyBefore.concat(rec), now);
   const rankOf = lb => Object.fromEntries(lb.map((p, i) => [p.name, i + 1]));
   const rb = rankOf(before), ra = rankOf(after), byB = Object.fromEntries(before.map(p => [p.name, p]));
   const deltas = {};
@@ -1586,7 +1591,7 @@ requestAnimationFrame(frame);
 (async () => {
   try {
     const L = await loadLeaderboardCode();
-    ({ computeLeaderboard, gameWinners, filterLeaderboardHistory, LB_MIN_STAT_TURNS, REMOVED_PLAYERS, combinePlayerSpellings } = L);
+    ({ computeLeaderboard, gameWinners, filterLeaderboardHistory, leaderboardEligible, LB_MIN_STAT_TURNS, REMOVED_PLAYERS, combinePlayerSpellings } = L);
   } catch (e) {
     $('err').textContent = "FLOOR CAN'T LOAD THE STANDINGS · CHECK THE SCORER IS RUNNING"; log('Rating code: ' + e.message); return;
   }

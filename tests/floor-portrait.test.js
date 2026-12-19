@@ -12,14 +12,14 @@ const grab = (text, re) => { const m = text.match(re); if (!m) { console.error('
 const index = read('index.html'), floor = read('floor-portrait.html');
 const ratingCode = [
   grab(index, /\/\/ --- OpenSkill \(Plackett-Luce\)[\s\S]*?\/\/ --- end OpenSkill[^\n]*/),
-  grab(index, /const LB_MIN_STAT_TURNS = \d+;/),
+  grab(index, /const LB_MIN_STAT_TURNS = \d+;[\s\S]*?function leaderboardEligible\([\s\S]*?\r?\n\}/),
   grab(index, /function filterLeaderboardHistory\([\s\S]*?\r?\n\}/),
   grab(index, /function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}/),
-].join('\n');
+].join('\n').replace(/const LB_MIN_ACTIVE_GAMES = \d+;/, 'let LB_MIN_ACTIVE_GAMES = 1;');   // tiny test histories; the 7-game rule has its own test
 const pure = grab(floor, /\/\/ ---- pure:start[\s\S]*?\/\/ ---- pure:end/);
 const F = vm.runInThisContext(`(() => { ${ratingCode}\n${pure}\n
   return { computeLeaderboard, gameSnapshot, buildCallouts, victoryStats, endFor, classifyDart, dartOnly, recFromLive, celebrationDue, winStreak, ord,
-    setScope: d => { scopeDays = d; } }; })()`);
+    setScope: d => { scopeDays = d; }, setMinGames: n => { LB_MIN_ACTIVE_GAMES = n; } }; })()`);
 const { Game } = vm.runInThisContext(`(() => { ${read('scorer.js')}\nreturn { Game: GameCutthroatCricket }; })()`);
 
 const seg = label => {
@@ -167,6 +167,18 @@ const tests = {
     const snap = F.gameSnapshot(rec, hist);
     assert.equal(snap.after[0].games, 2, 'the 100-day-old game is outside 60 days');
     F.setScope(null);
+  },
+  'only players with 7 games in the last 60 days are on the standings'() {
+    F.setMinGames(7);
+    const hist = [1, 2, 3, 4, 5, 6].map(i => ({ ts: now - i * day, players: ['A', 'B'], winner: 'A', fieldSize: 2 }))
+      .concat({ ts: now - 7 * day, players: ['A', 'Once'], winner: 'Once', fieldSize: 2 });
+    const rec = { ts: now, players: ['A', 'B'], winner: 'B', fieldSize: 2, gameId: 'e' };
+    const snap = F.gameSnapshot(rec, hist);
+    F.setMinGames(1);
+    assert.deepEqual(snap.before.map(p => p.name), ['A']);
+    assert.deepEqual(snap.after.map(p => p.name).sort(), ['A', 'B'], 'B reaches 7 games with this one');
+    assert.equal(snap.deltas.B.isNew, true);
+    assert.equal(snap.deltas.Once, undefined, 'one game is not enough');
   },
   'ordinals'() { assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(F.ord), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st', '111th']); },
 };
