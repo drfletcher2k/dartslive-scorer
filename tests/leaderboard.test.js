@@ -13,12 +13,12 @@ const source = [
   grab(/const PREDEFINED_PLAYERS = [^\n]*/),
   grab(/const PLAYER_ROSTER = [\s\S]*?\]\);/),
   grab(/const REMOVED_PLAYERS = [\s\S]*?function combinePlayerSpellings\([\s\S]*?\r?\n\}/),
-  grab(/const LB_MIN_STAT_TURNS = \d+;/),
+  grab(/const LB_MIN_STAT_TURNS = \d+;[\s\S]*?function leaderboardEligible\([\s\S]*?\r?\n\}/),
   grab(/function filterLeaderboardHistory\([\s\S]*?\r?\n\}/),
   grab(/function computeLeaderboard\(history\) \{[\s\S]*?\r?\n\}/),
   grab(/function buildRatingHistory\([\s\S]*?\r?\n\}/),
 ].join('\n');
-eval(source + ';Object.assign(globalThis, { openSkillRatings, openSkillOrdinal, computeLeaderboard, buildRatingHistory, filterLeaderboardHistory, gameRanks, combinePlayerSpellings, PLAYER_ROSTER });');
+eval(source + ';Object.assign(globalThis, { openSkillRatings, openSkillOrdinal, computeLeaderboard, buildRatingHistory, filterLeaderboardHistory, leaderboardEligible, gameRanks, combinePlayerSpellings, PLAYER_ROSTER });');
 
 const now = Date.UTC(2026, 11, 1);
 Date.now = () => now;
@@ -82,6 +82,15 @@ const checks = [
   ['graph day uses games up to that day only', Math.abs(danSeries.points[57].rating - openSkillOrdinal(firstGame.get('Dan'))) < 1e-12],
   ['future games do not affect the graph', buildRatingHistory([{ ...sample[0], ts: now + day }]).length === 0],
   ['empty history produces no graph series', buildRatingHistory([]).length === 0],
+  ['eligibility needs 7 games in the last 60 days', (() => {
+    const g = (a, players) => ({ ts: now - a * day, players, winner: players[0] });
+    const h = [
+      ...[1, 2, 3, 4, 5, 6].map(a => g(a, ['Regular', 'Six'])), g(7, ['Regular']),
+      g(61, ['Six']), g(70, ['Six']), g(2, ['Once']),
+    ];
+    const e = leaderboardEligible(h);
+    return e.has('Regular') && !e.has('Six') && !e.has('Once') && e.size === 1;
+  })()],
   ['period filter inclusive, excludes older and future', filterLeaderboardHistory([30 * day, 30 * day + 1, -1].map(a => ({ ts: now - a })), 30).length === 1],
 ];
 
